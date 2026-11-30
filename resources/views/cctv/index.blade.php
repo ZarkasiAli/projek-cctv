@@ -34,15 +34,15 @@
             <!-- Filter Berdasarkan Lantai Saja -->
             <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
                 <span class="px-2.5 text-[11px] uppercase font-extrabold text-slate-400 shrink-0">Lantai:</span>
-                <a
-                    href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => ''])) }}"
+                <a 
+                    href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => ''])) }}" 
                     class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ !request('lantai') ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                 >
                     Semua
                 </a>
                 @foreach($daftarLantai as $lt)
-                    <a
-                        href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => $lt])) }}"
+                    <a 
+                        href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => $lt])) }}" 
                         class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ request('lantai') == $lt ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                     >
                         {{ $lt }}
@@ -53,14 +53,14 @@
             <!-- Pilih Ruangan di Lantai Aktif -->
             @if($ruanganList->isNotEmpty())
             <div class="relative inline-flex items-center">
-                <select
-                    id="cctvRoomSelect"
-                    onchange="window.location.href=this.value"
+                <select 
+                    id="cctvRoomSelect" 
+                    onchange="window.location.href=this.value" 
                     class="h-9 sm:h-10 text-xs font-bold bg-white text-slate-800 border border-slate-200 rounded-xl pl-3 pr-8.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-xs cursor-pointer hover:border-slate-300 transition-colors"
                 >
                     @foreach($ruanganList as $r)
-                        <option
-                            value="{{ route('cctv.index', array_merge(request()->all(), ['ruangan_id' => $r->id, 'mode' => 'single'])) }}"
+                        <option 
+                            value="{{ route('cctv.index', array_merge(request()->all(), ['ruangan_id' => $r->id, 'mode' => 'single'])) }}" 
                             {{ ($selectedRoom && $selectedRoom->id == $r->id && $viewMode !== 'grid') ? 'selected' : '' }}
                         >
                             Ruangan {{ $r->kode_ruangan ?? ('R' . $r->id) }} - {{ $r->nama }}
@@ -75,15 +75,17 @@
             </div>
             @endif
 
-            <!-- Mode Switcher -->
-            <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs font-semibold">
-                <a href="{{ route('cctv.index', array_merge(request()->all(), ['mode' => 'single'])) }}" class="px-3 py-1.5 rounded-lg transition-all {{ $viewMode !== 'grid' ? 'bg-white text-blue-600 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900' }}">
+            {{-- Mode Switcher (Disembunyikan sementara, kode tetap dipertahankan) --}}
+            {{--
+            <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs font-semibold items-center">
+                <a href="{{ route('cctv.index', array_merge(request()->all(), ['mode' => 'single'])) }}" class="px-3 py-1.5 rounded-lg transition-all bg-white text-blue-600 shadow-xs font-bold">
                     1 Cam
                 </a>
                 <a href="{{ route('cctv.index', array_merge(request()->all(), ['mode' => 'grid'])) }}" class="px-3 py-1.5 rounded-lg transition-all {{ $viewMode === 'grid' ? 'bg-white text-blue-600 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900' }}">
                     Grid Multi-Cam
                 </a>
             </div>
+            --}}
         </div>
     </div>
 
@@ -173,7 +175,7 @@
 
             <!-- LEFT: MAIN CCTV PLAYER (8 of 12) -->
             <div id="cctvStreamContainer" class="lg:col-span-8 bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-800 relative group aspect-video flex items-center justify-center">
-
+                
                 <div class="w-full h-full relative overflow-hidden bg-black flex items-center justify-center">
                     @if($isSelectedRoomPlayable)
                         <video
@@ -348,7 +350,7 @@
                 @if(!$sesi || $sesi->status_verifikasi !== 'terverifikasi')
                     <form action="{{ route('cctv.verifikasi') }}" method="POST" class="space-y-4">
                         @csrf
-
+                        
                         <input type="hidden" name="jadwal_id" value="{{ $activeJadwal->id }}">
                         @if($sesi)
                             <input type="hidden" name="sesi_id" value="{{ $sesi->id }}">
@@ -377,10 +379,10 @@
                             <!-- Catatan Pemantauan -->
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Catatan Pemantauan Visual</label>
-                                <input
-                                    type="text"
-                                    name="catatan"
-                                    value="Kelas berjalan tertib dan sesuai jadwal perkuliahan"
+                                <input 
+                                    type="text" 
+                                    name="catatan" 
+                                    value="Kelas berjalan tertib dan sesuai jadwal perkuliahan" 
                                     class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                     placeholder="Masukkan catatan observasi CCTV..."
                                 >
@@ -389,8 +391,8 @@
 
                         <!-- Action Button -->
                         <div class="pt-2">
-                            <button
-                                type="submit"
+                            <button 
+                                type="submit" 
                                 class="w-full py-3.5 px-6 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-lg shadow-blue-500/25 transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5"
                             >
                                 <svg class="w-5 h-5 text-blue-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -411,7 +413,7 @@
 @if(session('verified_success'))
     <div id="verifiedSuccessModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-50 animate-fade-in">
         <div class="bg-white rounded-3xl p-7 sm:p-8 max-w-sm w-full mx-4 shadow-2xl border border-slate-100 text-center transform transition-all">
-
+            
             <h3 class="text-lg font-extrabold text-slate-900 mb-4">{{ session('verified_success')['title'] }}</h3>
 
             <!-- Green Circle Checkmark Icon -->
@@ -426,9 +428,9 @@
             </p>
             <p class="text-[11px] font-mono text-slate-400 mb-6">Waktu: {{ session('verified_success')['waktu'] }}</p>
 
-            <button
-                type="button"
-                onclick="document.getElementById('verifiedSuccessModal').remove()"
+            <button 
+                type="button" 
+                onclick="document.getElementById('verifiedSuccessModal').remove()" 
                 class="w-full py-2.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition-all"
             >
                 OK, Mengerti

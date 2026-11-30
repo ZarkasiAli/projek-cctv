@@ -40,7 +40,7 @@
 
     <!-- STAT CARDS -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-
+        
         <!-- Card 1: Waktu Server -->
         <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4 transition-all hover:shadow-md hover:-translate-y-0.5">
             <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100">
@@ -128,23 +128,23 @@
                 </svg>
                 Lantai:
             </span>
-            <a
-                href="{{ route('dashboard') }}"
+            <a 
+                href="{{ route('dashboard') }}" 
                 class="px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 {{ !$selectedLantai ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}"
             >
                 Semua Lantai ({{ $statusRuangan->count() }} Kelas Aktif)
             </a>
             @foreach($daftarLantai as $lt)
-                <a
-                    href="{{ route('dashboard', ['lantai' => $lt]) }}"
+                <a 
+                    href="{{ route('dashboard', ['lantai' => $lt]) }}" 
                     class="px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 {{ $selectedLantai === $lt ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}"
                 >
                     🏢 {{ $lt }}
                 </a>
             @endforeach
             @if($selectedLantai)
-                <a
-                    href="{{ route('dashboard') }}"
+                <a 
+                    href="{{ route('dashboard') }}" 
                     class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 transition-colors ml-1"
                 >
                     ✕ Reset
@@ -391,10 +391,10 @@
     // Auto-check every 30 seconds for live status & automatic dismissal of past classes
     setInterval(function() {
         const now = new Date();
-        const curTimeStr = String(now.getHours()).padStart(2, '0') + ':' +
-                           String(now.getMinutes()).padStart(2, '0') + ':' +
+        const curTimeStr = String(now.getHours()).padStart(2, '0') + ':' + 
+                           String(now.getMinutes()).padStart(2, '0') + ':' + 
                            String(now.getSeconds()).padStart(2, '0');
-
+        
         let hasExpiredClass = false;
         document.querySelectorAll('[data-jam-selesai]').forEach(function(el) {
             const jamSelesai = el.getAttribute('data-jam-selesai');

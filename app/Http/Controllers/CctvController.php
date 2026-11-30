@@ -99,7 +99,9 @@ class CctvController extends Controller
         }
         $isSelectedRoomPlayable = $selectedRoom ? $this->isPlayableCctvStream($selectedRoom->link_stream_cctv ?? null) : false;
 
-        $viewMode = $request->input('mode', 'single'); // 'single' or 'grid'
+        // Mode grid dinonaktifkan sementara (jangan dihapus)
+        // $viewMode = $request->input('mode', 'single');
+        $viewMode = 'single';
 
         $now = now();
         $currentTime = $now->format('H:i:s');

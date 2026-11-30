@@ -83,6 +83,17 @@
                     <p class="text-xs text-slate-400 mt-1">Masukkan kredensial akun untuk mengakses sistem.</p>
                 </div>
                 <!-- Menampilkan pesan error manual (seperti dari Google Login) -->
+                @if(session('success'))
+                    <div
+                        class="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+                        <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                        <span>{{ session('success') }}</span>
+                    </div>
+                @endif
+
                 @if(session('error'))
                     <div
                         class="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
@@ -159,7 +170,7 @@
 
                         <!-- Tombol Login Google -->
                         <a href="{{ route('google.login') }}"
-                            class="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-extrabold rounded-xl text-xs sm:text-sm shadow-sm active:scale-[0.99] transition-all">
+                            class="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-extrabold rounded-xl text-xs sm:text-sm shadow-sm active:scale-[0.99] transition-all mb-4">
                             <svg class="w-5 h-5" viewBox="0 0 24 24">
                                 <path fill="#4285F4"
                                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -172,6 +183,14 @@
                             </svg>
                             Login dengan Google
                         </a>
+
+                        <!-- Link Daftar Akun -->
+                        <div class="text-center text-xs text-slate-500 font-medium">
+                            Belum memiliki akun?
+                            <a href="{{ route('register') }}" class="font-bold text-blue-600 hover:text-blue-800 hover:underline">
+                                Daftar sekarang
+                            </a>
+                        </div>
                     </div>
                 </form>
             </div>
