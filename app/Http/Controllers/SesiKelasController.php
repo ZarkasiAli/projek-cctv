@@ -9,20 +9,6 @@ use Illuminate\Http\Request;
 
 class SesiKelasController extends Controller
 {
-    private function getIndonesianDay($dayName): string
-    {
-        $days = [
-            'Sunday' => 'Minggu',
-            'Monday' => 'Senin',
-            'Tuesday' => 'Selasa',
-            'Wednesday' => 'Rabu',
-            'Thursday' => 'Kamis',
-            'Friday' => 'Jumat',
-            'Saturday' => 'Sabtu',
-        ];
-        return $days[$dayName] ?? $dayName;
-    }
-
     private function getIndonesianFormattedDate(Carbon $date): string
     {
         $months = [
@@ -47,7 +33,7 @@ class SesiKelasController extends Controller
         $selectedDate = $request->input('tanggal', $defaultDate);
         $parsedDate = Carbon::parse($selectedDate);
         $formattedDate = $this->getIndonesianFormattedDate($parsedDate);
-        $dayOfWeek = $this->getIndonesianDay($parsedDate->format('l'));
+        $dayOfWeek = SesiKelas::getIndonesianDayName($parsedDate);
 
         $sesiList = SesiKelas::with(['jadwal.ruangan', 'jadwal.dosen', 'jadwal.mataKuliah', 'verifikator'])
             ->whereDate('tanggal', $selectedDate)
@@ -84,39 +70,22 @@ class SesiKelasController extends Controller
 
         $selectedDate = $request->input('tanggal');
         $parsedDate = Carbon::parse($selectedDate);
-        $dayOfWeek = $this->getIndonesianDay($parsedDate->format('l'));
-
-        // Find all schedules matching day of week
-        $schedules = Jadwal::where('hari', $dayOfWeek)->get();
-
-        if ($schedules->isEmpty()) {
-            // If no schedules match this specific day, allow user to generate all schedules for demonstration
-            $schedules = Jadwal::all();
-        }
-
-        $createdCount = 0;
-        foreach ($schedules as $schedule) {
-            $exists = SesiKelas::where('jadwal_id', $schedule->id)
-                ->whereDate('tanggal', $selectedDate)
-                ->exists();
-
-            if (!$exists) {
-                SesiKelas::create([
-                    'jadwal_id' => $schedule->id,
-                    'tanggal' => $selectedDate,
-                    'status_verifikasi' => 'belum',
-                ]);
-                $createdCount++;
-            }
-        }
+        $dayOfWeek = SesiKelas::getIndonesianDayName($parsedDate);
+        $createdCount = SesiKelas::generateForDate($parsedDate);
+        $scheduleCount = Jadwal::where('hari', $dayOfWeek)->count();
 
         $formatted = $this->getIndonesianFormattedDate($parsedDate);
+        if ($scheduleCount === 0) {
+            return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
+                ->withErrors(['tanggal' => "Tidak ada jadwal kuliah untuk hari {$dayOfWeek}, {$formatted}."]);
+        }
+
         if ($createdCount > 0) {
             return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
                 ->with('success', "Berhasil men-generate {$createdCount} sesi kelas untuk hari {$dayOfWeek}, {$formatted}!");
         } else {
             return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
-                ->with('success', "Semua sesi kelas ({$schedules->count()} kelas) untuk tanggal {$formatted} sudah tersedia.");
+                ->with('success', "Semua sesi kelas ({$scheduleCount} kelas) untuk tanggal {$formatted} sudah tersedia.");
         }
     }
 }

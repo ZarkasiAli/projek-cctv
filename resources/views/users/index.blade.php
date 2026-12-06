@@ -34,6 +34,7 @@
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">User</th>
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">Email</th>
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">Role</th>
+                        <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">Status</th>
                         <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">Aksi</th>
                     </tr>
                 </thead>
@@ -88,6 +89,13 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3">
+                                @if($user->status_aktif)
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">Aktif</span>
+                                @else
+                                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">Nonaktif</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3">
                                 <div class="flex items-center gap-2">
                                     <button
                                         type="button"
@@ -97,6 +105,16 @@
                                         Edit
                                     </button>
                                     @if($user->id !== auth()->id())
+                                        <button
+                                            type="button"
+                                            data-status-url="{{ route('users.toggle-status', $user->id) }}"
+                                            data-user-name="{{ $user->nama }}"
+                                            data-next-status="{{ $user->status_aktif ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                            onclick="openStatusConfirmation(this)"
+                                            class="inline-flex items-center px-2.5 py-1.5 rounded-lg border {{ $user->status_aktif ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' }} text-[11px] font-bold"
+                                        >
+                                            {{ $user->status_aktif ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        </button>
                                         <form action="{{ route('users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('Hapus user {{ addslashes($user->nama) }}?');">
                                             @csrf
                                             @method('DELETE')
@@ -218,7 +236,47 @@
     </div>
 </div>
 
+<div id="statusConfirmationModal" class="fixed inset-0 z-[60] hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="statusConfirmationTitle">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200/80">
+        <div class="px-6 py-5">
+            <h3 id="statusConfirmationTitle" class="text-lg font-extrabold text-slate-900">Konfirmasi Status Akun</h3>
+            <p id="statusConfirmationMessage" class="mt-2 text-sm text-slate-500"></p>
+        </div>
+        <form id="statusConfirmationForm" action="{{ route('users.index') }}" method="POST" class="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100">
+            @csrf
+            @method('PATCH')
+            <button type="button" onclick="closeStatusConfirmation()" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs">Batal</button>
+            <button id="statusConfirmationSubmit" type="submit" class="px-4 py-2.5 rounded-xl text-white font-bold text-xs"></button>
+        </form>
+    </div>
+</div>
+
 <script>
+    function openStatusConfirmation(button) {
+        const modal = document.getElementById('statusConfirmationModal');
+        const form = document.getElementById('statusConfirmationForm');
+        const nextStatus = button.dataset.nextStatus;
+        const confirmButton = document.getElementById('statusConfirmationSubmit');
+
+        document.getElementById('statusConfirmationTitle').textContent = `${nextStatus} akun?`;
+        document.getElementById('statusConfirmationMessage').textContent =
+            `Anda yakin ingin ${nextStatus.toLowerCase()} akun ${button.dataset.userName}?`;
+        form.action = button.dataset.statusUrl;
+        confirmButton.textContent = nextStatus;
+        confirmButton.className = `px-4 py-2.5 rounded-xl text-white font-bold text-xs ${
+            nextStatus === 'Nonaktifkan'
+                ? 'bg-amber-600 hover:bg-amber-500'
+                : 'bg-emerald-600 hover:bg-emerald-500'
+        }`;
+
+        modal.classList.remove('hidden');
+        confirmButton.focus();
+    }
+
+    function closeStatusConfirmation() {
+        document.getElementById('statusConfirmationModal').classList.add('hidden');
+    }
+
     function fillEditForm(user) {
         const modal = document.getElementById('editUserModal');
         const form = document.getElementById('editUserForm');

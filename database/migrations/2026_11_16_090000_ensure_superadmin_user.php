@@ -8,13 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $user1 = User::find(1);
-        if ($user1) {
-            $user1->role = 'superadmin';
-            $user1->nama = 'Super Admin';
-            $user1->save();
-        }
-
         if (!User::where('email', 'superadmin@monitoring.com')->exists()) {
             User::create([
                 'nama' => 'Super Admin',

@@ -7,12 +7,13 @@ use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class JadwalController extends Controller
 {
     public function index(Request $request)
     {
-        $ruangan = Ruangan::orderBy('nama', 'asc')->get();
+        $ruangan = Ruangan::kuliah()->orderBy('nama', 'asc')->get();
         $dosenList = MasterDosen::where('status_aktif', 1)->orderBy('nama', 'asc')->get();
         $mataKuliahList = MasterMataKuliah::orderBy('nama_mata_kuliah', 'asc')->get();
 
@@ -60,7 +61,10 @@ class JadwalController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'ruangan_id' => 'required|exists:ruangan,id',
+            'ruangan_id' => [
+                'required',
+                Rule::exists('ruangan', 'id')->where('kategori', Ruangan::KATEGORI_KULIAH),
+            ],
             'dosen_id' => 'required|exists:master_dosen,id',
             'mata_kuliah_id' => 'required|exists:master_mata_kuliah,id',
             'hari' => 'required|in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
@@ -70,6 +74,8 @@ class JadwalController extends Controller
             'jam_selesai' => 'required|after:jam_mulai',
             'prodi' => 'required|string|max:50',
             'kelas' => 'required|string|max:50',
+        ], [
+            'ruangan_id.exists' => 'Ruangan yang dipilih harus berupa ruang kuliah aktif.',
         ]);
 
         // Check for room schedule conflict on the same day
@@ -101,7 +107,10 @@ class JadwalController extends Controller
         $jadwal = Jadwal::findOrFail($id);
 
         $validated = $request->validate([
-            'ruangan_id' => 'required|exists:ruangan,id',
+            'ruangan_id' => [
+                'required',
+                Rule::exists('ruangan', 'id')->where('kategori', Ruangan::KATEGORI_KULIAH),
+            ],
             'dosen_id' => 'required|exists:master_dosen,id',
             'mata_kuliah_id' => 'required|exists:master_mata_kuliah,id',
             'hari' => 'required|in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
@@ -111,6 +120,8 @@ class JadwalController extends Controller
             'jam_selesai' => 'required|after:jam_mulai',
             'prodi' => 'required|string|max:50',
             'kelas' => 'required|string|max:50',
+        ], [
+            'ruangan_id.exists' => 'Ruangan yang dipilih harus berupa ruang kuliah aktif.',
         ]);
 
         // Check for room conflict excluding current schedule

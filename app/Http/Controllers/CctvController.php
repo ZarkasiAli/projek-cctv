@@ -64,12 +64,28 @@ class CctvController extends Controller
 
     public function index(Request $request)
     {
-        $allRuangan = Ruangan::all();
+        $selectedRoomId = $request->input('ruangan_id');
+        $selectedKategori = $request->input('kategori');
 
-        // Get sorted unique list of floors
-        $daftarLantai = Ruangan::whereNotNull('lokasi')
-            ->where('lokasi', '!=', '')
+        if (! in_array($selectedKategori, [Ruangan::KATEGORI_KULIAH, Ruangan::KATEGORI_NON_KULIAH, 'all'], true)) {
+            $requestedRoom = $selectedRoomId ? Ruangan::find($selectedRoomId) : null;
+            $selectedKategori = $requestedRoom?->kategori ?? Ruangan::KATEGORI_KULIAH;
+        }
+
+        $kuliahCount = Ruangan::kuliah()->count();
+        $nonKuliahCount = Ruangan::nonKuliah()->count();
+        $allCount = $kuliahCount + $nonKuliahCount;
+
+        $allRuanganQuery = Ruangan::orderBy('id', 'asc');
+        if ($selectedKategori !== 'all') {
+            $allRuanganQuery->where('kategori', $selectedKategori);
+        }
+        $allRuangan = $allRuanganQuery->get();
+
+        // Get sorted unique list of floors within the active category
+        $daftarLantai = $allRuangan
             ->pluck('lokasi')
+            ->filter(fn ($lok) => filled($lok))
             ->unique()
             ->sort(function ($a, $b) {
                 preg_match('/\d+/', $a, $mA);
@@ -91,7 +107,6 @@ class CctvController extends Controller
             })->values();
         }
 
-        $selectedRoomId = $request->input('ruangan_id');
         if ($selectedRoomId && $ruanganList->contains('id', $selectedRoomId)) {
             $selectedRoom = $ruanganList->firstWhere('id', $selectedRoomId);
         } else {
@@ -182,7 +197,11 @@ class CctvController extends Controller
             'viewMode',
             'roomFeeds',
             'daftarLantai',
-            'selectedLantai'
+            'selectedLantai',
+            'selectedKategori',
+            'kuliahCount',
+            'nonKuliahCount',
+            'allCount'
         ));
     }
 
@@ -201,17 +220,13 @@ class CctvController extends Controller
         if (!empty($validated['sesi_id'])) {
             $sesi = SesiKelas::find($validated['sesi_id']);
         } else {
-            $sesi = SesiKelas::where('jadwal_id', $validated['jadwal_id'])
-                ->whereDate('tanggal', $now->format('Y-m-d'))
-                ->first();
-
-            if (!$sesi) {
-                $sesi = SesiKelas::create([
+            $sesi = SesiKelas::firstOrCreate(
+                [
                     'jadwal_id' => $validated['jadwal_id'],
                     'tanggal' => $now->format('Y-m-d'),
-                    'status_verifikasi' => 'belum',
-                ]);
-            }
+                ],
+                ['status_verifikasi' => 'belum'],
+            );
         }
 
         $sesi->status_verifikasi = 'terverifikasi';

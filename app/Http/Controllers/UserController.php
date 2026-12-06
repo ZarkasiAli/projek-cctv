@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -28,6 +29,34 @@ class UserController extends Controller
         $users = User::orderBy('nama')->get();
 
         return view('users.index', compact('users'));
+    }
+
+    public function toggleStatus(User $user): RedirectResponse
+    {
+        $this->ensureSuperAdmin();
+
+        if ($user->id === Auth::id()) {
+            return back()->withErrors([
+                'status_error' => 'Anda tidak dapat mengubah status akun yang sedang digunakan.',
+            ]);
+        }
+
+        if (
+            $user->status_aktif
+            && $user->isSuperAdmin()
+            && User::whereIn('role', ['superadmin', 'super admin', 'super_admin'])
+                ->where('status_aktif', true)
+                ->count() <= 1
+        ) {
+            return back()->withErrors([
+                'status_error' => 'Minimal harus ada satu akun Super Admin yang aktif.',
+            ]);
+        }
+
+        $user->status_aktif = ! $user->status_aktif;
+        $user->save();
+
+        return redirect()->route('users.index');
     }
 
     public function store(Request $request)

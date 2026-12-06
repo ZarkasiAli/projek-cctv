@@ -45,8 +45,9 @@ class DashboardController extends Controller
         $todayDate = $now->format('Y-m-d');
         $formattedDate = $this->getIndonesianDate($now);
 
-        // Get sorted unique list of floors
-        $daftarLantai = Ruangan::whereNotNull('lokasi')
+        // Get sorted unique list of floors (only lecture rooms)
+        $daftarLantai = Ruangan::kuliah()
+            ->whereNotNull('lokasi')
             ->where('lokasi', '!=', '')
             ->pluck('lokasi')
             ->unique()
@@ -64,7 +65,7 @@ class DashboardController extends Controller
 
         $selectedLantai = $request->query('lantai');
 
-        $allRuangan = Ruangan::all();
+        $allRuangan = Ruangan::kuliah()->get();
         $totalRuangan = $allRuangan->count();
         $totalDosen = MasterDosen::where('status_aktif', 1)->count();
         $totalMataKuliah = MasterMataKuliah::count();
@@ -77,10 +78,13 @@ class DashboardController extends Controller
             });
         }
 
-        // 1. Ongoing schedules right now
+        // 1. Ongoing schedules right now (only lecture rooms)
         $activeJadwal = Jadwal::with(['ruangan', 'dosen', 'mataKuliah', 'sesiKelas' => function ($q) use ($todayDate) {
                 $q->whereDate('tanggal', $todayDate);
             }])
+            ->whereHas('ruangan', function ($q) {
+                $q->kuliah();
+            })
             ->where('hari', $currentHari)
             ->where('jam_mulai', '<=', $currentTime)
             ->where('jam_selesai', '>=', $currentTime)
@@ -93,7 +97,10 @@ class DashboardController extends Controller
             ->whereHas('jadwal', function ($q) use ($currentHari, $currentTime) {
                 $q->where('hari', $currentHari)
                     ->where('jam_mulai', '<=', $currentTime)
-                    ->where('jam_selesai', '>=', $currentTime);
+                    ->where('jam_selesai', '>=', $currentTime)
+                    ->whereHas('ruangan', function ($rq) {
+                        $rq->kuliah();
+                    });
             })
             ->get();
 
@@ -103,6 +110,9 @@ class DashboardController extends Controller
         $displayJadwal = Jadwal::with(['ruangan', 'dosen', 'mataKuliah', 'sesiKelas' => function ($q) use ($todayDate) {
                 $q->whereDate('tanggal', $todayDate);
             }])
+            ->whereHas('ruangan', function ($q) {
+                $q->kuliah();
+            })
             ->where('hari', $currentHari)
             ->where('jam_mulai', '<=', $currentTime)
             ->where('jam_selesai', '>=', $currentTime)
@@ -197,10 +207,13 @@ class DashboardController extends Controller
         $currentHari = $this->getIndonesianDay($now->format('l'));
         $todayDate = $now->format('Y-m-d');
 
-        $ruanganList = Ruangan::all();
+        $ruanganList = Ruangan::kuliah()->get();
         $totalRuangan = $ruanganList->count();
 
-        $activeJadwal = Jadwal::where('hari', $currentHari)
+        $activeJadwal = Jadwal::whereHas('ruangan', function ($q) {
+                $q->kuliah();
+            })
+            ->where('hari', $currentHari)
             ->where('jam_mulai', '<=', $currentTime)
             ->where('jam_selesai', '>=', $currentTime)
             ->get();
@@ -210,6 +223,9 @@ class DashboardController extends Controller
                     ->from('sesi_kelas')
                     ->whereDate('tanggal', $todayDate)
                     ->where('status_verifikasi', 'terverifikasi');
+            })
+            ->whereHas('ruangan', function ($q) {
+                $q->kuliah();
             })
             ->where('hari', $currentHari)
             ->where('jam_mulai', '<=', $currentTime)

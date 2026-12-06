@@ -14,7 +14,7 @@ class ReportController extends Controller
 {
     public function index(Request $request)
     {
-        $ruanganList = Ruangan::orderBy('nama')->get();
+        $ruanganList = Ruangan::kuliah()->orderBy('nama')->get();
         $dosenList = MasterDosen::orderBy('nama')->get();
         $mataKuliahList = MasterMataKuliah::orderBy('nama_mata_kuliah')->get();
 

@@ -3,12 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\Ruangan;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class CctvMonitoringPageTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAs(User::factory()->create());
+    }
 
     public function test_cctv_page_keeps_unavailable_rooms_and_shows_unavailable_message(): void
     {

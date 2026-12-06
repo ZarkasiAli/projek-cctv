@@ -136,7 +136,7 @@
                                     </path>
                                 </svg>
                             </span>
-                            <input type="text" name="username" id="username" value="{{ old('username', 'Admin') }}"
+                            <input type="text" name="username" id="username" value="{{ old('username') }}"
                                 required placeholder="Admin / admin@monitoring.com"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                         </div>
@@ -155,7 +155,7 @@
                                     <path d="M7 11V7a5 5 0 0110 0v4"></path>
                                 </svg>
                             </span>
-                            <input type="password" name="password" id="password" value="admin123" required
+                            <input type="password" name="password" id="password" required
                                 placeholder="••••••••"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                         </div>

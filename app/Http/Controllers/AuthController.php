@@ -71,13 +71,23 @@ class AuthController extends Controller
             ->first();
 
         if ($user && Hash::check($password, $user->password)) {
+            if (! $user->status_aktif) {
+                return back()->withErrors([
+                    'username' => 'Akun Anda dinonaktifkan. Silakan hubungi Super Admin.',
+                ])->onlyInput('username');
+            }
+
             Auth::login($user, $request->filled('remember'));
             $request->session()->regenerate();
             return redirect()->intended(route('dashboard'));
         }
 
         // Also fallback to direct credentials check
-        if (Auth::attempt(['email' => $loginInput, 'password' => $password], $request->filled('remember'))) {
+        if (Auth::attempt([
+            'email' => $loginInput,
+            'password' => $password,
+            'status_aktif' => true,
+        ], $request->filled('remember'))) {
             $request->session()->regenerate();
             return redirect()->intended(route('dashboard'));
         }

@@ -26,6 +26,10 @@ class GoogleController extends Controller
 
             $user = User::where('email', $googleUser->email)->first();
             if ($user) {
+                if (! $user->status_aktif) {
+                    return redirect('/login')->with('error', 'Akun Anda dinonaktifkan. Silakan hubungi Super Admin.');
+                }
+
                 $user->update(['google_id' => $googleUser->id]);
                 Auth::login($user);
                 return redirect()->intended('/dashboard');

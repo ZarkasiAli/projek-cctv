@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-6">
 
-    @if(!$selectedRoom)
+    @if($allCount === 0)
         <div class="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
             <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
                 <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -29,20 +29,42 @@
             <p class="text-xs sm:text-sm text-slate-500">Pantau kehadiran dosen dan mahasiswa di kelas via CCTV secara real-time.</p>
         </div>
 
-        <!-- FILTER LANTAI & SELEKSI RUANGAN -->
+        <!-- FILTER KATEGORI, LANTAI & SELEKSI RUANGAN -->
         <div class="flex flex-col sm:flex-row flex-wrap sm:items-center justify-end gap-2.5">
+            <!-- Tabs Kategori Ruangan -->
+            <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
+                <a
+                    href="{{ route('cctv.index', ['kategori' => 'kuliah']) }}"
+                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'kuliah' ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                >
+                    Ruang Kuliah ({{ $kuliahCount }})
+                </a>
+                <a
+                    href="{{ route('cctv.index', ['kategori' => 'non_kuliah']) }}"
+                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'non_kuliah' ? 'bg-amber-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                >
+                    Non-Kuliah ({{ $nonKuliahCount }})
+                </a>
+                <a
+                    href="{{ route('cctv.index', ['kategori' => 'all']) }}"
+                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'all' ? 'bg-slate-800 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                >
+                    Semua ({{ $allCount }})
+                </a>
+            </div>
+
             <!-- Filter Berdasarkan Lantai Saja -->
             <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
                 <span class="px-2.5 text-[11px] uppercase font-extrabold text-slate-400 shrink-0">Lantai:</span>
                 <a 
-                    href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => ''])) }}" 
+                    href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['kategori' => $selectedKategori, 'lantai' => ''])) }}" 
                     class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ !request('lantai') ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                 >
                     Semua
                 </a>
                 @foreach($daftarLantai as $lt)
                     <a 
-                        href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['lantai' => $lt])) }}" 
+                        href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['kategori' => $selectedKategori, 'lantai' => $lt])) }}" 
                         class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ request('lantai') == $lt ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                     >
                         {{ $lt }}
@@ -56,14 +78,14 @@
                 <select 
                     id="cctvRoomSelect" 
                     onchange="window.location.href=this.value" 
-                    class="h-9 sm:h-10 text-xs font-bold bg-white text-slate-800 border border-slate-200 rounded-xl pl-3 pr-8.5 appearance-none focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-xs cursor-pointer hover:border-slate-300 transition-colors"
+                    class="h-9 sm:h-10 text-xs font-bold bg-white text-slate-800 border border-slate-200 rounded-xl pl-3.5 pr-9 appearance-none focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-xs cursor-pointer hover:border-slate-300 transition-colors"
                 >
                     @foreach($ruanganList as $r)
                         <option 
-                            value="{{ route('cctv.index', array_merge(request()->all(), ['ruangan_id' => $r->id, 'mode' => 'single'])) }}" 
+                            value="{{ route('cctv.index', array_merge(request()->all(), ['kategori' => $selectedKategori, 'ruangan_id' => $r->id, 'mode' => 'single'])) }}" 
                             {{ ($selectedRoom && $selectedRoom->id == $r->id && $viewMode !== 'grid') ? 'selected' : '' }}
                         >
-                            Ruangan {{ $r->kode_ruangan ?? ('R' . $r->id) }} - {{ $r->nama }}
+                            {{ $r->kode_ruangan ? $r->kode_ruangan . ' - ' : '' }}{{ $r->nama }}
                         </option>
                     @endforeach
                 </select>
@@ -89,7 +111,12 @@
         </div>
     </div>
 
-    @if($viewMode === 'grid')
+    @if(!$selectedRoom)
+        <div class="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+            <h2 class="text-lg font-extrabold text-slate-900">Tidak ada ruangan pada kategori ini</h2>
+            <p class="mt-2 text-sm text-slate-500">Silakan pilih kategori atau lantai lain di bagian atas.</p>
+        </div>
+    @elseif($viewMode === 'grid')
         <!-- MULTI-CAMERA 4-GRID VIEW -->
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             @foreach($roomFeeds as $feed)
@@ -315,8 +342,16 @@
                     </div>
                 @else
                     <div class="py-12 text-center text-slate-400 text-xs">
-                        <p class="font-bold">Tidak ada jadwal kuliah aktif di ruangan ini.</p>
-                        <p class="mt-1 text-[11px]">Silakan pilih ruangan lain pada bar di atas.</p>
+                        @if(!$selectedRoom->isKuliah())
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 mb-2">
+                                Area Non-Kuliah / Umum
+                            </span>
+                            <p class="font-bold text-slate-600">{{ $selectedRoom->nama }}</p>
+                            <p class="mt-1 text-[11px]">Ruangan ini termasuk area non-perkuliahan dan tidak memiliki jadwal kuliah.</p>
+                        @else
+                            <p class="font-bold">Tidak ada jadwal kuliah aktif di ruangan ini.</p>
+                            <p class="mt-1 text-[11px]">Silakan pilih ruangan lain pada bar di atas.</p>
+                        @endif
                     </div>
                 @endif
 
@@ -361,7 +396,7 @@
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Petugas Verifikator</label>
                                 <div class="relative">
-                                    <select name="user_id" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none">
+                                    <select name="user_id" class="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none">
                                         @foreach($allUsers as $u)
                                             <option value="{{ $u->id }}" {{ (auth()->id() == $u->id) ? 'selected' : '' }}>
                                                 {{ $u->nama }} ({{ $u->role }})
