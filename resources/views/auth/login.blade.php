@@ -137,7 +137,7 @@
                                 </svg>
                             </span>
                             <input type="text" name="username" id="username" value="{{ old('username') }}"
-                                required placeholder="Admin / admin@monitoring.com"
+                                required placeholder="Masukkan username atau email"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                         </div>
                     </div>
@@ -156,7 +156,7 @@
                                 </svg>
                             </span>
                             <input type="password" name="password" id="password" required
-                                placeholder="••••••••"
+                                placeholder="Masukkan password"
                                 class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all">
                         </div>
                     </div>

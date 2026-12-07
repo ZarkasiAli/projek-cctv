@@ -25,11 +25,14 @@ class AppAuthenticationTest extends TestCase
             ->assertOk();
     }
 
-    public function test_login_page_does_not_prepopulate_default_credentials(): void
+    public function test_login_page_uses_generic_placeholders_instead_of_default_credentials(): void
     {
         $response = $this->get('/login');
 
         $response->assertOk();
+        $response->assertSee('placeholder="Masukkan username atau email"', false);
+        $response->assertSee('placeholder="Masukkan password"', false);
+        $response->assertDontSee('Admin / admin@monitoring.com', false);
         $response->assertDontSee('value="Admin"', false);
         $response->assertDontSee('value="admin123"', false);
     }
