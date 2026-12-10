@@ -53,12 +53,21 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class])->group(function () {
     Route::post('/mata-kuliah', [MataKuliahController::class, 'store'])->name('mata-kuliah.store');
     Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
     Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
+    Route::get('/mata-kuliah/template-jadwal/{format}', [JadwalController::class, 'downloadTemplate'])
+        ->where('format', 'xlsx|csv')
+        ->name('mata-kuliah.jadwal-template');
+    Route::post('/mata-kuliah/import-jadwal', [JadwalController::class, 'importSpreadsheet'])
+        ->name('mata-kuliah.import-jadwal');
 
     // Input Jadwal Kuliah
     Route::get('/jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
+    Route::post('/jadwal/filter', [JadwalController::class, 'index'])->name('jadwal.filter');
     Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
     Route::put('/jadwal/{id}', [JadwalController::class, 'update'])->name('jadwal.update');
     Route::delete('/jadwal/{id}', [JadwalController::class, 'destroy'])->name('jadwal.destroy');
+
+    // Master Verifikasi
+    Route::view('/master-verifikasi', 'master_verifikasi.index')->name('master-verifikasi.index');
 
     // Generate Sesi Kelas
     Route::get('/generate-sesi', [SesiKelasController::class, 'index'])->name('sesi.index');

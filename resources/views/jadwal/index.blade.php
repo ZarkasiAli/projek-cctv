@@ -210,7 +210,8 @@
         
         <!-- Filter Bar -->
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pb-1">
-            <form action="{{ route('jadwal.index') }}" method="GET" class="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-2.5">
+            <form action="{{ route('jadwal.filter') }}" method="POST" class="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-2.5">
+                @csrf
                 <div class="relative w-full sm:w-64">
                     <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

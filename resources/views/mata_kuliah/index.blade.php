@@ -21,6 +21,69 @@
         </button>
     </div>
 
+    @if (session('import_errors'))
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            <p class="font-bold">Jadwal belum diimpor. Perbaiki masalah berikut; tidak ada data dari file yang disimpan:</p>
+            <ul class="mt-2 list-inside list-disc space-y-1">
+                @foreach (session('import_errors') as $importError)
+                    <li>{{ $importError }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @if ($errors->has('jadwal_file'))
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            {{ $errors->first('jadwal_file') }}
+        </div>
+    @endif
+
+    <section class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs">
+        <div class="mb-4">
+            <h3 class="text-sm font-extrabold text-slate-900">Template Jadwal Perkuliahan</h3>
+            <p class="mt-1 text-xs text-slate-500">
+                Unduh template, isi dengan kode dari Master Data, lalu unggah. Jika ada kesalahan atau jadwal bentrok, seluruh file dibatalkan.
+            </p>
+        </div>
+
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+            <div class="flex flex-wrap gap-2">
+                <a
+                    href="{{ route('mata-kuliah.jadwal-template', ['format' => 'csv']) }}"
+                    class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100"
+                >
+                    Unduh Template CSV
+                </a>
+            </div>
+
+            <form
+                action="{{ route('mata-kuliah.import-jadwal') }}"
+                method="POST"
+                enctype="multipart/form-data"
+                class="flex flex-col gap-2 sm:flex-row sm:items-end"
+            >
+                @csrf
+                <div>
+                    <label for="jadwal_file" class="mb-1.5 block text-xs font-bold text-slate-700">Pilih file CSV</label>
+                    <input
+                        id="jadwal_file"
+                        type="file"
+                        name="jadwal_file"
+                        accept=".csv"
+                        required
+                        class="block w-full max-w-sm text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+                    >
+                </div>
+                <button
+                    type="submit"
+                    class="inline-flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                >
+                    Upload Jadwal
+                </button>
+            </form>
+        </div>
+    </section>
+
     <!-- TABLE CARD -->
     <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-5">
         
@@ -75,9 +138,31 @@
                                 {{ $item->nama_mata_kuliah }}
                             </td>
                             <td class="py-4 px-4 text-center">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
+                                @php
+                                    $scheduleDetails = $item->jadwal
+                                        ->map(static fn (\App\Models\Jadwal $jadwal): array => [
+                                            'hari' => $jadwal->hari,
+                                            'jam_ke' => $jadwal->jam_ke_range,
+                                            'waktu' => $jadwal->jam_range,
+                                            'kode_ruangan' => $jadwal->ruangan?->kode_ruangan ?? '-',
+                                            'ruangan' => $jadwal->ruangan?->nama ?? '-',
+                                            'dosen' => $jadwal->dosen?->nama ?? '-',
+                                            'kelas' => "{$jadwal->prodi} - {$jadwal->kelas}",
+                                        ])
+                                        ->values()
+                                        ->toJson();
+                                @endphp
+                                <button
+                                    type="button"
+                                    data-schedule-modal-trigger
+                                    data-course-name="{{ $item->nama_mata_kuliah }}"
+                                    data-schedules="{{ $scheduleDetails }}"
+                                    onclick="openJadwalMataKuliahModal(this)"
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                                    aria-label="Lihat jadwal mata kuliah {{ $item->nama_mata_kuliah }}"
+                                >
                                     {{ $item->jadwal_count }} Jadwal Aktif
-                                </span>
+                                </button>
                             </td>
                             <td class="py-4 px-4 text-center">
                                 <div class="inline-flex items-center gap-1.5">
@@ -122,6 +207,32 @@
         </div>
     </div>
 
+</div>
+
+<div
+    id="jadwalMataKuliahModal"
+    class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-50 hidden p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="jadwalMataKuliahModalTitle"
+    onclick="if (event.target === this) closeJadwalMataKuliahModal()"
+>
+    <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl border border-slate-100">
+        <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-100 mb-5">
+            <div>
+                <h3 id="jadwalMataKuliahModalTitle" class="text-lg font-extrabold text-slate-900">Jadwal Perkuliahan</h3>
+                <p id="jadwalMataKuliahModalCount" class="text-xs text-slate-500 mt-1"></p>
+            </div>
+            <button
+                id="closeJadwalMataKuliahModal"
+                type="button"
+                onclick="closeJadwalMataKuliahModal()"
+                class="w-8 h-8 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm font-bold"
+                aria-label="Tutup daftar jadwal"
+            >&times;</button>
+        </div>
+        <div id="jadwalMataKuliahModalList" class="space-y-3"></div>
+    </div>
 </div>
 
 <!-- MODAL TAMBAH MATA KULIAH -->
@@ -223,6 +334,64 @@
 
 @push('scripts')
 <script>
+    let lastJadwalModalTrigger = null;
+
+    function openJadwalMataKuliahModal(button) {
+        const schedules = JSON.parse(button.dataset.schedules || '[]');
+        const modal = document.getElementById('jadwalMataKuliahModal');
+        const scheduleList = document.getElementById('jadwalMataKuliahModalList');
+
+        lastJadwalModalTrigger = button;
+        document.getElementById('jadwalMataKuliahModalTitle').textContent = button.dataset.courseName;
+        document.getElementById('jadwalMataKuliahModalCount').textContent = `${schedules.length} jadwal perkuliahan`;
+        scheduleList.replaceChildren();
+
+        if (schedules.length === 0) {
+            const emptyMessage = document.createElement('p');
+            emptyMessage.className = 'py-8 text-center text-sm text-slate-500';
+            emptyMessage.textContent = 'Belum ada jadwal untuk mata kuliah ini.';
+            scheduleList.appendChild(emptyMessage);
+        }
+
+        schedules.forEach((schedule) => {
+            const scheduleCard = document.createElement('article');
+            scheduleCard.className = 'rounded-2xl border border-slate-200 bg-slate-50 p-4';
+
+            const scheduleTitle = document.createElement('h4');
+            scheduleTitle.className = 'font-bold text-sm text-slate-900';
+            scheduleTitle.textContent = `${schedule.hari} · ${schedule.jam_ke}`;
+
+            const scheduleTime = document.createElement('p');
+            scheduleTime.className = 'mt-1 text-xs font-medium text-slate-600';
+            scheduleTime.textContent = `${schedule.waktu} · Ruang ${schedule.kode_ruangan} - ${schedule.ruangan}`;
+
+            const scheduleDetails = document.createElement('p');
+            scheduleDetails.className = 'mt-1 text-xs text-slate-500';
+            scheduleDetails.textContent = `Dosen: ${schedule.dosen} · ${schedule.kelas}`;
+
+            scheduleCard.append(scheduleTitle, scheduleTime, scheduleDetails);
+            scheduleList.appendChild(scheduleCard);
+        });
+
+        modal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+        document.getElementById('closeJadwalMataKuliahModal').focus();
+    }
+
+    function closeJadwalMataKuliahModal() {
+        const modal = document.getElementById('jadwalMataKuliahModal');
+
+        modal.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+        lastJadwalModalTrigger?.focus();
+    }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !document.getElementById('jadwalMataKuliahModal').classList.contains('hidden')) {
+            closeJadwalMataKuliahModal();
+        }
+    });
+
     function openAddMKModal() {
         document.getElementById('addMKModal').classList.remove('hidden');
     }

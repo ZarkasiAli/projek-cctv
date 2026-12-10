@@ -247,6 +247,14 @@
                     </svg>
                     <span>Jadwal Kuliah</span>
                 </a>
+
+                <a href="{{ route('master-verifikasi.index') }}" class="sidebar-item flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium {{ request()->routeIs('master-verifikasi*') ? 'active' : 'text-slate-300' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M9 12l2 2 4-4"></path>
+                        <circle cx="12" cy="12" r="9"></circle>
+                    </svg>
+                    <span>Master Verifikasi</span>
+                </a>
             </div>
 
             <!-- Group 3: Operasional & Laporan -->

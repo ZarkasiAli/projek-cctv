@@ -1,0 +1,28 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class MasterVerifikasiMenuTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_master_verifikasi_page_requires_authentication(): void
+    {
+        $this->get(route('master-verifikasi.index'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_authenticated_users_can_open_master_verifikasi_from_sidebar(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('master-verifikasi.index'))
+            ->assertOk()
+            ->assertSee('href="' . route('master-verifikasi.index') . '"', false)
+            ->assertSee('Master Verifikasi')
+            ->assertSee('Konten halaman ini akan ditentukan lebih lanjut.');
+    }
+}

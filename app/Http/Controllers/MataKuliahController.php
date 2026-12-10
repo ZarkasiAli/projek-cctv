@@ -4,12 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Models\MasterMataKuliah;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MataKuliahController extends Controller
 {
     public function index(Request $request)
     {
-        $query = MasterMataKuliah::withCount('jadwal');
+        $query = MasterMataKuliah::withCount('jadwal')
+            ->with([
+                'jadwal' => function (HasMany $jadwalQuery): void {
+                    $jadwalQuery->with(['ruangan', 'dosen'])
+                        ->orderByRaw(
+                            "CASE hari WHEN 'Senin' THEN 1 WHEN 'Selasa' THEN 2 WHEN 'Rabu' THEN 3 WHEN 'Kamis' THEN 4 WHEN 'Jumat' THEN 5 WHEN 'Sabtu' THEN 6 WHEN 'Minggu' THEN 7 ELSE 0 END"
+                        )
+                        ->orderBy('jam_ke_mulai')
+                        ->orderBy('jam_mulai');
+                },
+            ]);
 
         if ($request->filled('search')) {
             $search = $request->search;

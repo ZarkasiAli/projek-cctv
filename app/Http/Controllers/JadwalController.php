@@ -2,12 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\JadwalTemplateExport;
+use App\Imports\JadwalSpreadsheetImport;
 use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Excel as ExcelFormat;
+use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Exception as PhpSpreadsheetException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class JadwalController extends Controller
 {
@@ -23,19 +33,19 @@ class JadwalController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('prodi', 'like', "%{$search}%")
-                  ->orWhere('kelas', 'like', "%{$search}%")
-                  ->orWhereHas('mataKuliah', function ($mq) use ($search) {
-                      $mq->where('nama_mata_kuliah', 'like', "%{$search}%")
-                         ->orWhere('kode_mata_kuliah', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('dosen', function ($dq) use ($search) {
-                      $dq->where('nama', 'like', "%{$search}%")
-                         ->orWhere('nip', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('ruangan', function ($rq) use ($search) {
-                      $rq->where('nama', 'like', "%{$search}%")
-                         ->orWhere('kode_ruangan', 'like', "%{$search}%");
-                  });
+                    ->orWhere('kelas', 'like', "%{$search}%")
+                    ->orWhereHas('mataKuliah', function ($mq) use ($search) {
+                        $mq->where('nama_mata_kuliah', 'like', "%{$search}%")
+                            ->orWhere('kode_mata_kuliah', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('dosen', function ($dq) use ($search) {
+                        $dq->where('nama', 'like', "%{$search}%")
+                            ->orWhere('nip', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('ruangan', function ($rq) use ($search) {
+                        $rq->where('nama', 'like', "%{$search}%")
+                            ->orWhere('kode_ruangan', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -47,15 +57,367 @@ class JadwalController extends Controller
             $query->where('ruangan_id', $request->ruangan_id);
         }
 
-        $jadwalList = $query->orderByRaw("FIELD(hari, 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu')")
+        $jadwalList = $query->orderByRaw(
+            "CASE hari WHEN 'Senin' THEN 1 WHEN 'Selasa' THEN 2 WHEN 'Rabu' THEN 3 WHEN 'Kamis' THEN 4 WHEN 'Jumat' THEN 5 WHEN 'Sabtu' THEN 6 WHEN 'Minggu' THEN 7 ELSE 0 END"
+        )
             ->orderBy('jam_ke_mulai', 'asc')
             ->orderBy('jam_mulai', 'asc')
             ->paginate(10)
-            ->withQueryString();
+            ->appends($request->only(['search', 'hari', 'ruangan_id']))
+            ->withPath(route('jadwal.index'));
 
         $totalJadwal = Jadwal::count();
 
         return view('jadwal.index', compact('ruangan', 'dosenList', 'mataKuliahList', 'jadwalList', 'totalJadwal'));
+    }
+
+    public function downloadTemplate(string $format): BinaryFileResponse
+    {
+        $writerType = match ($format) {
+            'xlsx' => ExcelFormat::XLSX,
+            'csv' => ExcelFormat::CSV,
+            default => abort(404),
+        };
+
+        return Excel::download(
+            new JadwalTemplateExport,
+            "template_jadwal_perkuliahan.{$format}",
+            $writerType
+        );
+    }
+
+    public function importSpreadsheet(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'jadwal_file' => ['required', 'file', 'max:10240', 'mimes:xlsx,csv,txt', 'extensions:xlsx,csv'],
+        ], [
+            'jadwal_file.mimes' => 'File harus berupa template Excel (.xlsx) atau CSV.',
+            'jadwal_file.extensions' => 'File harus menggunakan ekstensi .xlsx atau .csv.',
+            'jadwal_file.max' => 'Ukuran file maksimal 10 MB.',
+        ]);
+
+        $import = new JadwalSpreadsheetImport;
+
+        try {
+            Excel::import($import, $validated['jadwal_file']);
+        } catch (NoTypeDetectedException|PhpSpreadsheetException $exception) {
+            Log::warning('Jadwal spreadsheet could not be read.', [
+                'filename' => $validated['jadwal_file']->getClientOriginalName(),
+                'exception' => $exception,
+            ]);
+
+            return back()->with('import_errors', [
+                'File tidak dapat dibaca. Pastikan file menggunakan template Excel (.xlsx) atau CSV yang benar.',
+            ]);
+        }
+
+        if ($import->rows->isEmpty()) {
+            return back()->with('import_errors', [
+                'File belum berisi data jadwal untuk diimpor.',
+            ]);
+        }
+
+        $requiredHeaders = array_keys(JadwalTemplateExport::HEADINGS);
+        $actualHeaders = $import->rows->first()->keys()->all();
+        $missingHeaders = array_diff($requiredHeaders, $actualHeaders);
+
+        if ($missingHeaders !== []) {
+            $missingLabels = array_map(
+                static fn (string $header): string => JadwalTemplateExport::HEADINGS[$header],
+                $missingHeaders
+            );
+
+            return back()->with('import_errors', [
+                'Kolom wajib tidak ditemukan: '.implode(', ', $missingLabels).'. Unduh template terbaru sebelum mengimpor.',
+            ]);
+        }
+
+        $parsedRows = [];
+
+        foreach ($import->rows as $index => $row) {
+            $values = array_map(
+                static fn (mixed $value): mixed => is_string($value) ? trim($value) : $value,
+                $row->toArray()
+            );
+
+            if (collect($values)->every(static fn (mixed $value): bool => blank($value))) {
+                continue;
+            }
+
+            $parsedRows[] = [
+                'row_number' => (int) $index + 2,
+                'values' => $values,
+            ];
+        }
+
+        if ($parsedRows === []) {
+            return back()->with('import_errors', [
+                'File belum berisi data jadwal untuk diimpor.',
+            ]);
+        }
+
+        $courseByCode = MasterMataKuliah::query()
+            ->get(['id', 'kode_mata_kuliah'])
+            ->keyBy(static fn (MasterMataKuliah $course): string => strtoupper(trim((string) $course->kode_mata_kuliah)));
+        $lecturerByCode = MasterDosen::aktif()
+            ->get(['id', 'kode_dosen'])
+            ->keyBy(static fn (MasterDosen $lecturer): string => strtoupper(trim((string) $lecturer->kode_dosen)));
+        $roomByCode = Ruangan::kuliah()
+            ->get(['id', 'kode_ruangan'])
+            ->keyBy(static fn (Ruangan $room): string => strtoupper(trim((string) $room->kode_ruangan)));
+
+        $errors = [];
+        $schedules = [];
+        $validDays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+        foreach ($parsedRows as $parsedRow) {
+            $rowNumber = $parsedRow['row_number'];
+            $values = $parsedRow['values'];
+            $rowErrors = [];
+            $courseCode = $this->spreadsheetCellToString($values['kode_mata_kuliah'] ?? null);
+            $lecturerCode = $this->spreadsheetCellToString($values['kode_dosen'] ?? null);
+            $roomCode = $this->spreadsheetCellToString($values['kode_ruangan'] ?? null);
+            $dayInput = $this->spreadsheetCellToString($values['hari'] ?? null);
+            $program = $this->spreadsheetCellToString($values['program_studi'] ?? null);
+            $class = $this->spreadsheetCellToString($values['kelas'] ?? null);
+
+            foreach ([
+                'Kode Mata Kuliah' => $courseCode,
+                'Kode Dosen' => $lecturerCode,
+                'Kode Ruangan' => $roomCode,
+                'Hari' => $dayInput,
+                'Program Studi' => $program,
+                'Kelas' => $class,
+            ] as $label => $value) {
+                if ($value === '') {
+                    $rowErrors[] = "{$label} wajib diisi.";
+                }
+            }
+
+            $course = $courseCode === '' ? null : $courseByCode->get(strtoupper($courseCode));
+            $lecturer = $lecturerCode === '' ? null : $lecturerByCode->get(strtoupper($lecturerCode));
+            $room = $roomCode === '' ? null : $roomByCode->get(strtoupper($roomCode));
+
+            if ($courseCode !== '' && $course === null) {
+                $rowErrors[] = "Kode Mata Kuliah '{$courseCode}' tidak ditemukan di Master Mata Kuliah.";
+            }
+
+            if ($lecturerCode !== '' && $lecturer === null) {
+                $rowErrors[] = "Kode Dosen '{$lecturerCode}' tidak ditemukan atau dosen tidak aktif.";
+            }
+
+            if ($roomCode !== '' && $room === null) {
+                $rowErrors[] = "Kode Ruangan '{$roomCode}' tidak ditemukan di master ruang kuliah.";
+            }
+
+            $day = null;
+            foreach ($validDays as $validDay) {
+                if (strcasecmp($dayInput, $validDay) === 0) {
+                    $day = $validDay;
+                    break;
+                }
+            }
+
+            if ($dayInput !== '' && $day === null) {
+                $rowErrors[] = 'Hari harus diisi dengan nama hari yang valid, misalnya Senin.';
+            }
+
+            $startPeriod = $this->normalizePeriod($values['jam_ke_mulai'] ?? null);
+            $endPeriod = $this->normalizePeriod($values['jam_ke_selesai'] ?? null);
+
+            if ($startPeriod === null || $startPeriod < 1 || $startPeriod > 12) {
+                $rowErrors[] = 'Jam Ke Mulai harus berupa angka antara 1 dan 12.';
+            }
+
+            if ($endPeriod === null || $endPeriod < 1 || $endPeriod > 12) {
+                $rowErrors[] = 'Jam Ke Selesai harus berupa angka antara 1 dan 12.';
+            } elseif ($startPeriod !== null && $endPeriod < $startPeriod) {
+                $rowErrors[] = 'Jam Ke Selesai tidak boleh lebih kecil dari Jam Ke Mulai.';
+            }
+
+            $startTime = $this->normalizeTime($values['jam_mulai'] ?? null);
+            $endTime = $this->normalizeTime($values['jam_selesai'] ?? null);
+
+            if ($startTime === null) {
+                $rowErrors[] = 'Jam Mulai harus berformat HH:MM atau HH:MM:SS.';
+            }
+
+            if ($endTime === null) {
+                $rowErrors[] = 'Jam Selesai harus berformat HH:MM atau HH:MM:SS.';
+            } elseif ($startTime !== null && $endTime <= $startTime) {
+                $rowErrors[] = 'Jam Selesai harus lebih besar dari Jam Mulai.';
+            }
+
+            if ($program !== '' && mb_strlen($program) > 50) {
+                $rowErrors[] = 'Program Studi maksimal 50 karakter.';
+            }
+
+            if ($class !== '' && mb_strlen($class) > 50) {
+                $rowErrors[] = 'Kelas maksimal 50 karakter.';
+            }
+
+            if ($rowErrors !== []) {
+                foreach ($rowErrors as $rowError) {
+                    $errors[] = "Baris {$rowNumber}: {$rowError}";
+                }
+
+                continue;
+            }
+
+            $schedules[] = [
+                'row_number' => $rowNumber,
+                'ruangan_id' => $room->id,
+                'dosen_id' => $lecturer->id,
+                'mata_kuliah_id' => $course->id,
+                'kode_ruangan' => $room->kode_ruangan,
+                'hari' => $day,
+                'jam_ke_mulai' => $startPeriod,
+                'jam_ke_selesai' => $endPeriod,
+                'jam_mulai' => $startTime,
+                'jam_selesai' => $endTime,
+                'prodi' => $program,
+                'kelas' => $class,
+            ];
+        }
+
+        if ($errors !== []) {
+            return back()->with('import_errors', $errors);
+        }
+
+        $roomIds = array_values(array_unique(array_column($schedules, 'ruangan_id')));
+        $days = array_values(array_unique(array_column($schedules, 'hari')));
+        $existingSchedules = Jadwal::query()
+            ->whereIn('ruangan_id', $roomIds)
+            ->whereIn('hari', $days)
+            ->get(['ruangan_id', 'hari', 'jam_mulai', 'jam_selesai']);
+        $acceptedSchedules = [];
+
+        foreach ($schedules as $schedule) {
+            $conflictsWithExisting = $existingSchedules->contains(
+                fn (Jadwal $existing): bool => (int) $existing->ruangan_id === $schedule['ruangan_id']
+                    && $existing->hari === $schedule['hari']
+                    && $this->timesOverlap(
+                        $schedule['jam_mulai'],
+                        $schedule['jam_selesai'],
+                        (string) $existing->jam_mulai,
+                        (string) $existing->jam_selesai
+                    )
+            );
+            $conflictsWithinFile = collect($acceptedSchedules)->contains(
+                fn (array $accepted): bool => (int) $accepted['ruangan_id'] === $schedule['ruangan_id']
+                    && $accepted['hari'] === $schedule['hari']
+                    && $this->timesOverlap(
+                        $schedule['jam_mulai'],
+                        $schedule['jam_selesai'],
+                        $accepted['jam_mulai'],
+                        $accepted['jam_selesai']
+                    )
+            );
+
+            if ($conflictsWithExisting || $conflictsWithinFile) {
+                $errors[] = "Baris {$schedule['row_number']}: jadwal bentrok dengan jadwal lain di ruang {$schedule['kode_ruangan']} pada hari {$schedule['hari']}.";
+
+                continue;
+            }
+
+            $acceptedSchedules[] = $schedule;
+        }
+
+        if ($errors !== []) {
+            return back()->with('import_errors', $errors);
+        }
+
+        DB::transaction(function () use ($acceptedSchedules): void {
+            foreach ($acceptedSchedules as $schedule) {
+                $jadwal = new Jadwal([
+                    'ruangan_id' => $schedule['ruangan_id'],
+                    'dosen_id' => $schedule['dosen_id'],
+                    'mata_kuliah_id' => $schedule['mata_kuliah_id'],
+                    'hari' => $schedule['hari'],
+                    'jam_ke_mulai' => $schedule['jam_ke_mulai'],
+                    'jam_ke_selesai' => $schedule['jam_ke_selesai'],
+                    'jam_mulai' => $schedule['jam_mulai'],
+                    'jam_selesai' => $schedule['jam_selesai'],
+                    'prodi' => $schedule['prodi'],
+                    'kelas' => $schedule['kelas'],
+                ]);
+                $jadwal->setAttribute('jam_ke', $schedule['jam_ke_mulai']);
+                $jadwal->save();
+            }
+        });
+
+        return redirect()
+            ->route('jadwal.index')
+            ->with('success', count($acceptedSchedules).' jadwal berhasil diimpor.');
+    }
+
+    private function spreadsheetCellToString(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (is_float($value) && floor($value) === $value) {
+            return trim((string) (int) $value);
+        }
+
+        return trim((string) $value);
+    }
+
+    private function normalizePeriod(mixed $value): ?int
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $period = (float) $value;
+
+        if (! is_finite($period) || floor($period) !== $period) {
+            return null;
+        }
+
+        return (int) $period;
+    }
+
+    private function normalizeTime(mixed $value): ?string
+    {
+        if (is_float($value) && $value >= 0 && $value < 1) {
+            $seconds = (int) round($value * 86400) % 86400;
+
+            return sprintf(
+                '%02d:%02d:%02d',
+                intdiv($seconds, 3600),
+                intdiv($seconds % 3600, 60),
+                $seconds % 60
+            );
+        }
+
+        $time = trim((string) $value);
+
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $time, $matches)) {
+            return null;
+        }
+
+        $hour = (int) $matches[1];
+        $minute = (int) $matches[2];
+        $second = isset($matches[3]) ? (int) $matches[3] : 0;
+
+        if ($hour > 23 || $minute > 59 || $second > 59) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d:%02d', $hour, $minute, $second);
+    }
+
+    private function timesOverlap(string $firstStart, string $firstEnd, string $secondStart, string $secondEnd): bool
+    {
+        $normalizedSecondStart = $this->normalizeTime($secondStart);
+        $normalizedSecondEnd = $this->normalizeTime($secondEnd);
+
+        return $normalizedSecondStart !== null
+            && $normalizedSecondEnd !== null
+            && $firstStart < $normalizedSecondEnd
+            && $firstEnd > $normalizedSecondStart;
     }
 
     public function store(Request $request)
@@ -85,13 +447,14 @@ class JadwalController extends Controller
             ->where(function ($q) use ($validated) {
                 $q->where(function ($inner) use ($validated) {
                     $inner->where('jam_mulai', '<', $validated['jam_selesai'])
-                          ->where('jam_selesai', '>', $validated['jam_mulai']);
+                        ->where('jam_selesai', '>', $validated['jam_mulai']);
                 });
             })
             ->first();
 
         if ($conflict) {
             $mkName = $conflict->mataKuliah->nama_mata_kuliah ?? 'Mata Kuliah Lain';
+
             return back()->withInput()->withErrors([
                 'jam_mulai' => "Konflik Jadwal: Ruangan sudah digunakan untuk '{$mkName}' ({$conflict->jam_range}) pada hari {$conflict->hari}.",
             ]);
@@ -132,13 +495,14 @@ class JadwalController extends Controller
             ->where(function ($q) use ($validated) {
                 $q->where(function ($inner) use ($validated) {
                     $inner->where('jam_mulai', '<', $validated['jam_selesai'])
-                          ->where('jam_selesai', '>', $validated['jam_mulai']);
+                        ->where('jam_selesai', '>', $validated['jam_mulai']);
                 });
             })
             ->first();
 
         if ($conflict) {
             $mkName = $conflict->mataKuliah->nama_mata_kuliah ?? 'Mata Kuliah Lain';
+
             return back()->withInput()->withErrors([
                 'jam_mulai' => "Konflik Jadwal: Ruangan sudah digunakan untuk '{$mkName}' ({$conflict->jam_range}) pada hari {$conflict->hari}.",
             ]);
