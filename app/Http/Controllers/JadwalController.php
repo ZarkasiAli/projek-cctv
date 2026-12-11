@@ -8,10 +8,12 @@ use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
@@ -26,8 +28,15 @@ class JadwalController extends Controller
         $ruangan = Ruangan::kuliah()->orderBy('nama', 'asc')->get();
         $dosenList = MasterDosen::where('status_aktif', 1)->orderBy('nama', 'asc')->get();
         $mataKuliahList = MasterMataKuliah::orderBy('nama_mata_kuliah', 'asc')->get();
+        $semesterList = Semester::orderByDesc('id')->get();
+        $activeSemester = $semesterList->firstWhere('status', 'aktif');
+        $selectedSemesterId = $request->input('semester_id', $activeSemester?->id ?? 'all');
 
         $query = Jadwal::with(['ruangan', 'dosen', 'mataKuliah']);
+
+        if ($selectedSemesterId !== 'all') {
+            $query->where('semester_id', $selectedSemesterId);
+        }
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -57,30 +66,40 @@ class JadwalController extends Controller
             $query->where('ruangan_id', $request->ruangan_id);
         }
 
+        $totalJadwal = (clone $query)->count();
+
         $jadwalList = $query->orderByRaw(
             "CASE hari WHEN 'Senin' THEN 1 WHEN 'Selasa' THEN 2 WHEN 'Rabu' THEN 3 WHEN 'Kamis' THEN 4 WHEN 'Jumat' THEN 5 WHEN 'Sabtu' THEN 6 WHEN 'Minggu' THEN 7 ELSE 0 END"
         )
             ->orderBy('jam_ke_mulai', 'asc')
             ->orderBy('jam_mulai', 'asc')
             ->paginate(10)
-            ->appends($request->only(['search', 'hari', 'ruangan_id']))
+            ->appends($request->only(['search', 'hari', 'ruangan_id', 'semester_id']))
             ->withPath(route('jadwal.index'));
 
-        $totalJadwal = Jadwal::count();
-
-        return view('jadwal.index', compact('ruangan', 'dosenList', 'mataKuliahList', 'jadwalList', 'totalJadwal'));
+        return view('jadwal.index', compact(
+            'ruangan',
+            'dosenList',
+            'mataKuliahList',
+            'semesterList',
+            'activeSemester',
+            'selectedSemesterId',
+            'jadwalList',
+            'totalJadwal'
+        ));
     }
 
     public function downloadTemplate(string $format): BinaryFileResponse
     {
         $writerType = match ($format) {
             'xlsx' => ExcelFormat::XLSX,
-            'csv' => ExcelFormat::CSV,
             default => abort(404),
         };
 
+        $activeSemester = Semester::where('status', 'aktif')->firstOrFail();
+
         return Excel::download(
-            new JadwalTemplateExport,
+            new JadwalTemplateExport($activeSemester),
             "template_jadwal_perkuliahan.{$format}",
             $writerType
         );
@@ -89,12 +108,20 @@ class JadwalController extends Controller
     public function importSpreadsheet(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'jadwal_file' => ['required', 'file', 'max:10240', 'mimes:xlsx,csv,txt', 'extensions:xlsx,csv'],
+            'jadwal_file' => ['required', 'file', 'max:10240', 'mimes:xlsx', 'extensions:xlsx'],
         ], [
-            'jadwal_file.mimes' => 'File harus berupa template Excel (.xlsx) atau CSV.',
-            'jadwal_file.extensions' => 'File harus menggunakan ekstensi .xlsx atau .csv.',
+            'jadwal_file.mimes' => 'File harus berupa template Excel (.xlsx).',
+            'jadwal_file.extensions' => 'File harus menggunakan ekstensi .xlsx.',
             'jadwal_file.max' => 'Ukuran file maksimal 10 MB.',
         ]);
+
+        $activeSemester = Semester::where('status', 'aktif')->first();
+
+        if (! $activeSemester) {
+            return back()->withErrors([
+                'jadwal_file' => 'Belum ada semester aktif. Aktifkan semester terlebih dahulu di Master Semester.',
+            ]);
+        }
 
         $import = new JadwalSpreadsheetImport;
 
@@ -107,7 +134,7 @@ class JadwalController extends Controller
             ]);
 
             return back()->with('import_errors', [
-                'File tidak dapat dibaca. Pastikan file menggunakan template Excel (.xlsx) atau CSV yang benar.',
+                'File tidak dapat dibaca. Pastikan file menggunakan template Excel (.xlsx) yang benar.',
             ]);
         }
 
@@ -140,12 +167,13 @@ class JadwalController extends Controller
                 $row->toArray()
             );
 
-            if (collect($values)->every(static fn (mixed $value): bool => blank($value))) {
+            $scheduleValues = collect($values)->except('id_semester');
+            if ($scheduleValues->every(static fn (mixed $value): bool => blank($value))) {
                 continue;
             }
 
             $parsedRows[] = [
-                'row_number' => (int) $index + 2,
+                'row_number' => (int) $index + 5,
                 'values' => $values,
             ];
         }
@@ -180,6 +208,7 @@ class JadwalController extends Controller
             $dayInput = $this->spreadsheetCellToString($values['hari'] ?? null);
             $program = $this->spreadsheetCellToString($values['program_studi'] ?? null);
             $class = $this->spreadsheetCellToString($values['kelas'] ?? null);
+            $semesterId = $this->normalizePeriod($values['id_semester'] ?? null);
 
             foreach ([
                 'Kode Mata Kuliah' => $courseCode,
@@ -192,6 +221,12 @@ class JadwalController extends Controller
                 if ($value === '') {
                     $rowErrors[] = "{$label} wajib diisi.";
                 }
+            }
+
+            if ($semesterId === null || $semesterId < 1) {
+                $rowErrors[] = 'ID Semester harus berupa angka yang valid.';
+            } elseif ($semesterId !== $activeSemester->id) {
+                $rowErrors[] = "ID Semester harus sesuai semester aktif (ID {$activeSemester->id}).";
             }
 
             $course = $courseCode === '' ? null : $courseByCode->get(strtoupper($courseCode));
@@ -266,6 +301,7 @@ class JadwalController extends Controller
 
             $schedules[] = [
                 'row_number' => $rowNumber,
+                'semester_id' => $semesterId,
                 'ruangan_id' => $room->id,
                 'dosen_id' => $lecturer->id,
                 'mata_kuliah_id' => $course->id,
@@ -287,6 +323,7 @@ class JadwalController extends Controller
         $roomIds = array_values(array_unique(array_column($schedules, 'ruangan_id')));
         $days = array_values(array_unique(array_column($schedules, 'hari')));
         $existingSchedules = Jadwal::query()
+            ->where('semester_id', $activeSemester->id)
             ->whereIn('ruangan_id', $roomIds)
             ->whereIn('hari', $days)
             ->get(['ruangan_id', 'hari', 'jam_mulai', 'jam_selesai']);
@@ -327,10 +364,13 @@ class JadwalController extends Controller
             return back()->with('import_errors', $errors);
         }
 
-        DB::transaction(function () use ($acceptedSchedules): void {
+        $hasLegacyJamKeColumn = Schema::hasColumn('jadwal', 'jam_ke');
+
+        DB::transaction(function () use ($acceptedSchedules, $hasLegacyJamKeColumn): void {
             foreach ($acceptedSchedules as $schedule) {
                 $jadwal = new Jadwal([
                     'ruangan_id' => $schedule['ruangan_id'],
+                    'semester_id' => $schedule['semester_id'],
                     'dosen_id' => $schedule['dosen_id'],
                     'mata_kuliah_id' => $schedule['mata_kuliah_id'],
                     'hari' => $schedule['hari'],
@@ -341,7 +381,9 @@ class JadwalController extends Controller
                     'prodi' => $schedule['prodi'],
                     'kelas' => $schedule['kelas'],
                 ]);
-                $jadwal->setAttribute('jam_ke', $schedule['jam_ke_mulai']);
+                if ($hasLegacyJamKeColumn) {
+                    $jadwal->setAttribute('jam_ke', $schedule['jam_ke_mulai']);
+                }
                 $jadwal->save();
             }
         });
@@ -422,6 +464,14 @@ class JadwalController extends Controller
 
     public function store(Request $request)
     {
+        $activeSemester = Semester::where('status', 'aktif')->first();
+
+        if (! $activeSemester) {
+            return back()->withInput()->withErrors([
+                'semester_id' => 'Tidak ada semester aktif. Aktifkan semester terlebih dahulu.',
+            ]);
+        }
+
         $validated = $request->validate([
             'ruangan_id' => [
                 'required',
@@ -439,9 +489,11 @@ class JadwalController extends Controller
         ], [
             'ruangan_id.exists' => 'Ruangan yang dipilih harus berupa ruang kuliah aktif.',
         ]);
+        $validated['semester_id'] = $activeSemester->id;
 
         // Check for room schedule conflict on the same day
         $conflict = Jadwal::with(['mataKuliah', 'ruangan'])
+            ->where('semester_id', $activeSemester->id)
             ->where('ruangan_id', $validated['ruangan_id'])
             ->where('hari', $validated['hari'])
             ->where(function ($q) use ($validated) {
@@ -490,6 +542,7 @@ class JadwalController extends Controller
         // Check for room conflict excluding current schedule
         $conflict = Jadwal::with('mataKuliah')
             ->where('id', '!=', $id)
+            ->where('semester_id', $jadwal->semester_id)
             ->where('ruangan_id', $validated['ruangan_id'])
             ->where('hari', $validated['hari'])
             ->where(function ($q) use ($validated) {

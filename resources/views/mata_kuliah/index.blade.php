@@ -49,10 +49,10 @@
         <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div class="flex flex-wrap gap-2">
                 <a
-                    href="{{ route('mata-kuliah.jadwal-template', ['format' => 'csv']) }}"
-                    class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100"
+                    href="{{ route('mata-kuliah.jadwal-template', ['format' => 'xlsx']) }}"
+                    class="inline-flex items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
                 >
-                    Unduh Template CSV
+                    Unduh Template Excel
                 </a>
             </div>
 
@@ -64,12 +64,12 @@
             >
                 @csrf
                 <div>
-                    <label for="jadwal_file" class="mb-1.5 block text-xs font-bold text-slate-700">Pilih file CSV</label>
+                    <label for="jadwal_file" class="mb-1.5 block text-xs font-bold text-slate-700">Pilih file Excel (.xlsx)</label>
                     <input
                         id="jadwal_file"
                         type="file"
                         name="jadwal_file"
-                        accept=".csv"
+                        accept=".xlsx"
                         required
                         class="block w-full max-w-sm text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
                     >

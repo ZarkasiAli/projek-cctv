@@ -13,6 +13,7 @@ class Jadwal extends Model
 
     protected $fillable = [
         'ruangan_id',
+        'semester_id',
         'dosen_id',
         'mata_kuliah_id',
         'hari',
@@ -27,6 +28,11 @@ class Jadwal extends Model
     public function ruangan()
     {
         return $this->belongsTo(Ruangan::class, 'ruangan_id');
+    }
+
+    public function semester()
+    {
+        return $this->belongsTo(Semester::class, 'semester_id');
     }
 
     public function dosen()

@@ -27,4 +27,9 @@ class JadwalSpreadsheetImport implements ToCollection, WithHeadingRow
             $this->hasImportedSheet = true;
         }
     }
+
+    public function headingRow(): int
+    {
+        return 4;
+    }
 }

@@ -6,6 +6,7 @@ use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -77,6 +78,7 @@ class JadwalFilterTest extends TestCase
     ): Jadwal {
         $jadwal = new Jadwal([
             'ruangan_id' => $ruangan->id,
+            'semester_id' => Semester::where('status', 'aktif')->value('id'),
             'dosen_id' => $dosen->id,
             'mata_kuliah_id' => $mataKuliah->id,
             'hari' => $hari,

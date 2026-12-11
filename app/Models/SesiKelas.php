@@ -26,6 +26,8 @@ class SesiKelas extends Model
         'jadwal_id',
         'tanggal',
         'status_verifikasi',
+        'catatan',
+        'master_verifikasi_id',
         'diverifikasi_oleh',
         'diverifikasi_pada',
     ];
@@ -43,13 +45,18 @@ class SesiKelas extends Model
         return self::INDONESIAN_DAYS[$date->dayOfWeek];
     }
 
-    public static function generateForDate(Carbon $date): int
+    public static function generateForDate(Carbon $date, ?int $semesterId = null): int
     {
         $createdCount = 0;
         $dateAtMidnight = $date->copy()->startOfDay();
         $dayName = self::getIndonesianDayName($date);
+        $jadwalQuery = Jadwal::where('hari', $dayName);
 
-        foreach (Jadwal::where('hari', $dayName)->get() as $jadwal) {
+        if ($semesterId !== null) {
+            $jadwalQuery->where('semester_id', $semesterId);
+        }
+
+        foreach ($jadwalQuery->get() as $jadwal) {
             $sesi = self::firstOrCreate(
                 [
                     'jadwal_id' => $jadwal->id,
@@ -66,6 +73,20 @@ class SesiKelas extends Model
         return $createdCount;
     }
 
+    public static function generateForMonth(Carbon $month, int $semesterId): int
+    {
+        $createdCount = 0;
+        $date = $month->copy()->startOfMonth();
+        $lastDate = $month->copy()->endOfMonth();
+
+        while ($date->lte($lastDate)) {
+            $createdCount += self::generateForDate($date, $semesterId);
+            $date->addDay();
+        }
+
+        return $createdCount;
+    }
+
     public function jadwal()
     {
         return $this->belongsTo(Jadwal::class, 'jadwal_id');
@@ -74,6 +95,11 @@ class SesiKelas extends Model
     public function verifikator()
     {
         return $this->belongsTo(User::class, 'diverifikasi_oleh');
+    }
+
+    public function masterVerifikasi()
+    {
+        return $this->belongsTo(MasterVerifikasi::class, 'master_verifikasi_id');
     }
 }
 

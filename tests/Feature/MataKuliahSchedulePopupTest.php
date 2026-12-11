@@ -6,6 +6,7 @@ use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -33,6 +34,7 @@ class MataKuliahSchedulePopupTest extends TestCase
 
         $schedule = new Jadwal([
             'ruangan_id' => $room->id,
+            'semester_id' => Semester::where('status', 'aktif')->value('id'),
             'dosen_id' => $lecturer->id,
             'mata_kuliah_id' => $course->id,
             'hari' => 'Selasa',
@@ -57,9 +59,9 @@ class MataKuliahSchedulePopupTest extends TestCase
             ->assertSee('Dosen Uji', false)
             ->assertSee('TI - TI-2A', false)
             ->assertSee('Template Jadwal Perkuliahan')
-            ->assertSee('Unduh Template CSV')
-            ->assertSee(route('mata-kuliah.jadwal-template', ['format' => 'csv']), false)
-            ->assertDontSee('Unduh Template Excel')
+            ->assertSee('Unduh Template Excel')
+            ->assertSee(route('mata-kuliah.jadwal-template', ['format' => 'xlsx']), false)
+            ->assertDontSee('Unduh Template CSV')
             ->assertSee('Upload Jadwal');
     }
 }

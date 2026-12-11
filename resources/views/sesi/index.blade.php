@@ -9,65 +9,62 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Generate & Manajemen Sesi Kelas</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Generate instance sesi perkuliahan harian otomatis dari jadwal mingguan.</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Generate sesi secara manual untuk satu bulan berdasarkan jadwal pada semester aktif.</p>
+            @if($activeSemester)
+                <p class="mt-1 text-xs font-semibold text-blue-700">Semester aktif: {{ $activeSemester->nama }} (ID {{ $activeSemester->id }})</p>
+            @else
+                <p class="mt-1 text-xs font-semibold text-amber-700">Belum ada semester aktif.</p>
+            @endif
         </div>
     </div>
 
+    @if (session('success'))
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">
+            {{ session('success') }}
+        </div>
+    @endif
+
+    @if ($errors->has('bulan'))
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            {{ $errors->first('bulan') }}
+        </div>
+    @endif
+
     <!-- DATE PICKER & ACTION BAR -->
     <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-4">
-        <form action="{{ route('sesi.generate') }}" method="POST" class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            @csrf
-
-            <div class="flex flex-col sm:flex-row sm:items-end gap-3 flex-1 max-w-xl">
-                <!-- Date input -->
-                <div class="flex-1">
-                    <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Pilih Tanggal Sesi</label>
-                    <div class="relative">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" stroke-width="2"></rect>
-                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                            </svg>
-                        </span>
-                        <input 
-                            type="date" 
-                            name="tanggal" 
-                            id="sesiTanggalInput"
-                            value="{{ $selectedDate }}" 
-                            required 
-                            class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                            onchange="window.location.href='{{ route('sesi.index') }}?tanggal=' + this.value"
-                        >
-                    </div>
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <form action="{{ route('sesi.index') }}" method="GET" class="flex items-end gap-3">
+                <div>
+                    <label for="sesiBulan" class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700">Pilih Bulan</label>
+                    <input
+                        type="month"
+                        name="bulan"
+                        id="sesiBulan"
+                        value="{{ $selectedMonth }}"
+                        required
+                        class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    >
                 </div>
+                <button type="submit" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                    Tampilkan
+                </button>
+            </form>
 
-                <!-- Quick Date Presets -->
-                <div class="flex items-center gap-1.5 pb-0.5">
-                    <a href="{{ route('sesi.index', ['tanggal' => $yesterdayDate]) }}" class="px-2.5 py-2 rounded-xl text-xs font-semibold {{ $selectedDate == $yesterdayDate ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
-                        Kemarin
-                    </a>
-                    <a href="{{ route('sesi.index', ['tanggal' => $todayDate]) }}" class="px-2.5 py-2 rounded-xl text-xs font-semibold {{ $selectedDate == $todayDate ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
-                        Hari Ini
-                    </a>
-                    <a href="{{ route('sesi.index', ['tanggal' => $tomorrowDate]) }}" class="px-2.5 py-2 rounded-xl text-xs font-semibold {{ $selectedDate == $tomorrowDate ? 'bg-blue-600 text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700' }}">
-                        Besok
-                    </a>
-                </div>
-            </div>
-
-            <!-- Generate Button -->
-            <button 
-                type="submit" 
-                class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5"
-            >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                </svg>
-                <span>Generate Sesi Kelas Harian</span>
-            </button>
-        </form>
+            <form action="{{ route('sesi.generate') }}" method="POST">
+                @csrf
+                <input type="hidden" name="bulan" value="{{ $selectedMonth }}">
+                <button
+                    type="submit"
+                    @disabled(!$activeSemester)
+                    class="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 text-xs font-bold text-white shadow-md shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                    Generate Sesi Bulan Ini
+                </button>
+            </form>
+        </div>
     </div>
 
     <!-- STAT SUMMARY CARDS -->
@@ -118,13 +115,11 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
             <div>
                 <h3 class="text-base font-extrabold text-slate-900 tracking-tight">
-                    Daftar Sesi Perkuliahan: <span class="text-blue-600">{{ $formattedDate }}</span>
+                    Daftar Sesi Perkuliahan: <span class="text-blue-600">{{ $monthLabel }}</span>
                 </h3>
-                <p class="text-xs text-slate-400">Jadwal hari {{ $dayOfWeek }} yang aktif untuk pemantauan CCTV.</p>
+                <p class="text-xs text-slate-400">Sesi ditampilkan per tanggal; riwayat sesi tetap tersimpan saat semester dinonaktifkan.</p>
             </div>
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                Hari {{ $dayOfWeek }}
-            </span>
+            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{{ $totalSesi }} sesi pada bulan ini</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -132,12 +127,14 @@
                 <thead>
                     <tr class="border-b border-slate-200/80 text-slate-400 font-bold text-[11px] uppercase tracking-wider">
                         <th class="pb-3.5 px-3 w-10 text-center">No</th>
+                        <th class="pb-3.5 px-3">Tanggal</th>
                         <th class="pb-3.5 px-3">Jam Ke & Waktu</th>
                         <th class="pb-3.5 px-4">Mata Kuliah</th>
                         <th class="pb-3.5 px-4">Dosen Pengampu</th>
                         <th class="pb-3.5 px-3">Ruangan</th>
                         <th class="pb-3.5 px-3">Kelas</th>
                         <th class="pb-3.5 px-3 text-center">Status</th>
+                        <th class="pb-3.5 px-3 text-center">Kehadiran</th>
                         <th class="pb-3.5 px-3">Verifikator</th>
                         <th class="pb-3.5 px-3 text-center">CCTV</th>
                     </tr>
@@ -151,6 +148,9 @@
                         <tr class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-4 px-3 text-center text-slate-400 font-medium text-xs">
                                 {{ $index + 1 }}
+                            </td>
+                            <td class="py-4 px-3 whitespace-nowrap text-xs font-semibold text-slate-700">
+                                {{ $sesi->tanggal->format('d/m/Y') }}
                             </td>
                             <td class="py-4 px-3">
                                 <div class="font-mono font-bold text-slate-800 text-xs">{{ $jadwal->jam_range ?? '-' }}</div>
@@ -187,6 +187,15 @@
                                     </span>
                                 @endif
                             </td>
+                            <td class="py-4 px-3 text-center">
+                                @if($sesi->masterVerifikasi)
+                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold {{ $sesi->masterVerifikasi->nama === 'Hadir' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700' }}">
+                                        {{ $sesi->masterVerifikasi->nama }}
+                                    </span>
+                                @else
+                                    <span class="text-xs text-slate-400">-</span>
+                                @endif
+                            </td>
                             <td class="py-4 px-3 text-xs text-slate-600">
                                 @if($isVerified)
                                     <span class="font-semibold text-slate-800">{{ $sesi->verifikator->nama ?? 'Admin' }}</span>
@@ -207,9 +216,9 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="py-12 text-center text-slate-400 text-xs">
-                                <p class="text-sm font-bold text-slate-500">Belum ada sesi kelas untuk tanggal {{ $formattedDate }}.</p>
-                                <p class="mt-1">Klik tombol <span class="font-bold text-blue-600">"Generate Sesi Kelas Harian"</span> di atas untuk membuat sesi dari jadwal aktif.</p>
+                            <td colspan="11" class="py-12 text-center text-slate-400 text-xs">
+                                <p class="text-sm font-bold text-slate-500">Belum ada sesi kelas untuk bulan {{ $monthLabel }}.</p>
+                                <p class="mt-1">Klik tombol <span class="font-bold text-blue-600">"Generate Sesi Bulan Ini"</span> untuk membuat sesi dari jadwal semester aktif.</p>
                             </td>
                         </tr>
                     @endforelse

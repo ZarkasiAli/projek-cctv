@@ -26,10 +26,10 @@
         <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
             <div>
                 <h3 class="text-base font-extrabold text-slate-900">Form Input Jadwal Kuliah</h3>
-                <p class="text-xs text-slate-400">Pastikan ruangan dan dosen tidak bentrok dengan jadwal lain</p>
+                <p class="text-xs text-slate-400">Jadwal baru akan masuk ke semester yang sedang aktif.</p>
             </div>
             <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                Jadwal Baru
+                {{ $activeSemester?->nama ?? 'Tidak ada semester aktif' }}
             </span>
         </div>
 
@@ -243,10 +243,19 @@
                         </option>
                     @endforeach
                 </select>
+
+                <select name="semester_id" onchange="this.form.submit()" class="w-full sm:w-48 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">
+                    <option value="all" {{ $selectedSemesterId === 'all' ? 'selected' : '' }}>Semua Semester</option>
+                    @foreach($semesterList as $semester)
+                        <option value="{{ $semester->id }}" {{ (string) $selectedSemesterId === (string) $semester->id ? 'selected' : '' }}>
+                            {{ $semester->nama }}{{ $semester->isAktif() ? ' (Aktif)' : ' (Nonaktif)' }}
+                        </option>
+                    @endforeach
+                </select>
             </form>
 
             <div class="text-xs text-slate-500 font-medium">
-                Total: <span class="font-bold text-slate-800">{{ $totalJadwal }}</span> Jadwal Aktif
+                Total: <span class="font-bold text-slate-800">{{ $totalJadwal }}</span> Jadwal
             </div>
         </div>
 
@@ -261,6 +270,7 @@
                         <th class="pb-3.5 px-4">Dosen Pengampu</th>
                         <th class="pb-3.5 px-3">Ruangan</th>
                         <th class="pb-3.5 px-3">Prodi & Kelas</th>
+                        <th class="pb-3.5 px-3">Semester</th>
                         <th class="pb-3.5 px-4 text-center">Aksi</th>
                     </tr>
                 </thead>
@@ -296,6 +306,9 @@
                                     {{ $item->prodi }} - {{ $item->kelas }}
                                 </span>
                             </td>
+                            <td class="py-4 px-3 text-xs font-medium text-slate-600">
+                                {{ $item->semester->nama ?? '-' }}
+                            </td>
                             <td class="py-4 px-4 text-center">
                                 <div class="inline-flex items-center gap-1.5">
                                     <button 
@@ -325,7 +338,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-10 text-center text-slate-400 text-xs">
+                            <td colspan="9" class="py-10 text-center text-slate-400 text-xs">
                                 Tidak ada jadwal kuliah yang sesuai dengan filter.
                             </td>
                         </tr>

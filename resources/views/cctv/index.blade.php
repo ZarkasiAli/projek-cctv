@@ -339,6 +339,10 @@
                                 </span>
                             @endif
                         </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-slate-400 font-medium">Kehadiran</span>
+                            <span class="font-bold text-slate-700">{{ $sesi?->masterVerifikasi?->nama ?? '-' }}</span>
+                        </div>
                     </div>
                 @else
                     <div class="py-12 text-center text-slate-400 text-xs">
@@ -348,6 +352,17 @@
                             </span>
                             <p class="font-bold text-slate-600">{{ $selectedRoom->nama }}</p>
                             <p class="mt-1 text-[11px]">Ruangan ini termasuk area non-perkuliahan dan tidak memiliki jadwal kuliah.</p>
+                        @elseif(!$activeSemesterId)
+                            <p class="font-bold text-slate-600">Belum ada semester aktif.</p>
+                            <a href="{{ route('semester.index') }}" class="mt-2 inline-flex rounded-lg bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700 hover:bg-blue-100">
+                                Buka Master Semester
+                            </a>
+                        @elseif($hasCurrentOrUpcomingSchedule)
+                            <p class="font-bold text-slate-600">Sesi kuliah hari ini belum dibuat.</p>
+                            <p class="mt-1 text-[11px]">Generate sesi secara manual untuk bulan ini agar kelas dapat diverifikasi.</p>
+                            <a href="{{ route('sesi.index', ['bulan' => $currentMonth]) }}" class="mt-3 inline-flex rounded-lg bg-blue-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-blue-700">
+                                Buka Generate Sesi Bulanan
+                            </a>
                         @else
                             <p class="font-bold">Tidak ada jadwal kuliah aktif di ruangan ini.</p>
                             <p class="mt-1 text-[11px]">Silakan pilih ruangan lain pada bar di atas.</p>
@@ -387,11 +402,9 @@
                         @csrf
                         
                         <input type="hidden" name="jadwal_id" value="{{ $activeJadwal->id }}">
-                        @if($sesi)
-                            <input type="hidden" name="sesi_id" value="{{ $sesi->id }}">
-                        @endif
+                        <input type="hidden" name="sesi_id" value="{{ $sesi->id }}">
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <!-- Petugas Verifikator -->
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Petugas Verifikator</label>
@@ -409,6 +422,23 @@
                                         </svg>
                                     </div>
                                 </div>
+                            </div>
+
+                            <div>
+                                <label for="master_verifikasi_id" class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Status Kehadiran</label>
+                                <select
+                                    id="master_verifikasi_id"
+                                    name="master_verifikasi_id"
+                                    required
+                                    class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                >
+                                    <option value="">Pilih status</option>
+                                    @foreach($masterVerifikasiList as $masterVerifikasi)
+                                        <option value="{{ $masterVerifikasi->id }}" {{ (string) old('master_verifikasi_id', $sesi->master_verifikasi_id) === (string) $masterVerifikasi->id ? 'selected' : '' }}>
+                                            {{ $masterVerifikasi->nama }}
+                                        </option>
+                                    @endforeach
+                                </select>
                             </div>
 
                             <!-- Catatan Pemantauan -->

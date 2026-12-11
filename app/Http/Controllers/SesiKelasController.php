@@ -3,89 +3,107 @@
 namespace App\Http\Controllers;
 
 use App\Models\Jadwal;
+use App\Models\Semester;
 use App\Models\SesiKelas;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class SesiKelasController extends Controller
 {
-    private function getIndonesianFormattedDate(Carbon $date): string
+    private function getIndonesianMonthLabel(Carbon $date): string
     {
         $months = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
             5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
         ];
-        return "{$date->format('d')} {$months[$date->month]} {$date->format('Y')}";
+
+        return "{$months[$date->month]} {$date->year}";
     }
 
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-        // Default to today or the latest session date in DB
-        $defaultDate = now()->format('Y-m-d');
-        if (!SesiKelas::whereDate('tanggal', $defaultDate)->exists()) {
-            $latestInDb = SesiKelas::latest('tanggal')->value('tanggal');
-            if ($latestInDb) {
-                $defaultDate = Carbon::parse($latestInDb)->format('Y-m-d');
-            }
-        }
+        $request->validate([
+            'bulan' => ['nullable', 'date_format:Y-m'],
+        ]);
 
-        $selectedDate = $request->input('tanggal', $defaultDate);
-        $parsedDate = Carbon::parse($selectedDate);
-        $formattedDate = $this->getIndonesianFormattedDate($parsedDate);
-        $dayOfWeek = SesiKelas::getIndonesianDayName($parsedDate);
+        $selectedMonth = $request->input('bulan', now()->format('Y-m'));
+        $monthStart = Carbon::createFromFormat('Y-m', $selectedMonth)->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
 
-        $sesiList = SesiKelas::with(['jadwal.ruangan', 'jadwal.dosen', 'jadwal.mataKuliah', 'verifikator'])
-            ->whereDate('tanggal', $selectedDate)
+        $sesiList = SesiKelas::with([
+            'jadwal.ruangan',
+            'jadwal.dosen',
+            'jadwal.mataKuliah',
+            'verifikator',
+            'masterVerifikasi',
+        ])
+            ->whereBetween('tanggal', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->orderBy('tanggal')
+            ->orderBy('jadwal_id')
             ->get();
 
         $totalSesi = $sesiList->count();
         $totalTerverifikasi = $sesiList->where('status_verifikasi', 'terverifikasi')->count();
         $totalBelum = $totalSesi - $totalTerverifikasi;
-
-        // Quick date shortcuts
-        $todayDate = now()->format('Y-m-d');
-        $yesterdayDate = now()->subDay()->format('Y-m-d');
-        $tomorrowDate = now()->addDay()->format('Y-m-d');
+        $activeSemester = Semester::where('status', 'aktif')->first();
+        $monthLabel = $this->getIndonesianMonthLabel($monthStart);
 
         return view('sesi.index', compact(
-            'selectedDate',
-            'formattedDate',
-            'dayOfWeek',
+            'selectedMonth',
+            'monthStart',
+            'monthLabel',
             'sesiList',
             'totalSesi',
             'totalTerverifikasi',
             'totalBelum',
-            'todayDate',
-            'yesterdayDate',
-            'tomorrowDate'
+            'activeSemester'
         ));
     }
 
-    public function generate(Request $request)
+    public function generate(Request $request): RedirectResponse
     {
-        $request->validate([
-            'tanggal' => 'required|date',
+        $validated = $request->validate([
+            'bulan' => ['required', 'date_format:Y-m'],
         ]);
 
-        $selectedDate = $request->input('tanggal');
-        $parsedDate = Carbon::parse($selectedDate);
-        $dayOfWeek = SesiKelas::getIndonesianDayName($parsedDate);
-        $createdCount = SesiKelas::generateForDate($parsedDate);
-        $scheduleCount = Jadwal::where('hari', $dayOfWeek)->count();
+        $activeSemester = Semester::where('status', 'aktif')->first();
 
-        $formatted = $this->getIndonesianFormattedDate($parsedDate);
+        if (! $activeSemester) {
+            return redirect()
+                ->route('sesi.index', ['bulan' => $validated['bulan']])
+                ->withErrors(['bulan' => 'Belum ada semester aktif. Aktifkan semester terlebih dahulu.']);
+        }
+
+        $monthStart = Carbon::createFromFormat('Y-m', $validated['bulan'])->startOfMonth();
+        $monthEnd = $monthStart->copy()->endOfMonth();
+        $weekdays = [];
+
+        for ($date = $monthStart->copy(); $date->lte($monthEnd); $date->addDay()) {
+            $weekdays[] = SesiKelas::getIndonesianDayName($date);
+        }
+
+        $scheduleCount = Jadwal::where('semester_id', $activeSemester->id)
+            ->whereIn('hari', array_unique($weekdays))
+            ->count();
+
         if ($scheduleCount === 0) {
-            return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
-                ->withErrors(['tanggal' => "Tidak ada jadwal kuliah untuk hari {$dayOfWeek}, {$formatted}."]);
+            return redirect()
+                ->route('sesi.index', ['bulan' => $validated['bulan']])
+                ->withErrors(['bulan' => "Tidak ada jadwal pada semester {$activeSemester->nama} untuk bulan tersebut."]);
         }
 
-        if ($createdCount > 0) {
-            return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
-                ->with('success', "Berhasil men-generate {$createdCount} sesi kelas untuk hari {$dayOfWeek}, {$formatted}!");
-        } else {
-            return redirect()->route('sesi.index', ['tanggal' => $selectedDate])
-                ->with('success', "Semua sesi kelas ({$scheduleCount} kelas) untuk tanggal {$formatted} sudah tersedia.");
-        }
+        $createdCount = SesiKelas::generateForMonth($monthStart, $activeSemester->id);
+        $monthLabel = $this->getIndonesianMonthLabel($monthStart);
+
+        $message = $createdCount > 0
+            ? "{$createdCount} sesi berhasil dibuat untuk {$monthLabel}."
+            : "Semua sesi untuk {$monthLabel} sudah tersedia.";
+
+        return redirect()
+            ->route('sesi.index', ['bulan' => $validated['bulan']])
+            ->with('success', $message);
     }
 }

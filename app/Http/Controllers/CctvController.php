@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Jadwal;
+use App\Models\MasterVerifikasi;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\SesiKelas;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class CctvController extends Controller
 {
@@ -122,48 +125,56 @@ class CctvController extends Controller
         $currentTime = $now->format('H:i:s');
         $currentHari = $this->getIndonesianDay($now->format('l'));
         $todayDate = $now->format('Y-m-d');
+        $currentMonth = $now->format('Y-m');
         $formattedDate = $this->getIndonesianFormattedDate($now);
+        $activeSemesterId = Semester::where('status', 'aktif')->value('id');
+        $hasCurrentOrUpcomingSchedule = $selectedRoom && $activeSemesterId
+            ? Jadwal::where('ruangan_id', $selectedRoom->id)
+                ->where('semester_id', $activeSemesterId)
+                ->where('hari', $currentHari)
+                ->where('jam_selesai', '>=', $currentTime)
+                ->exists()
+            : false;
 
-        // Find active schedule for the selected room right now or upcoming today
         $activeJadwal = null;
         if ($selectedRoom) {
             $activeJadwal = Jadwal::with(['dosen', 'mataKuliah', 'ruangan'])
                 ->where('ruangan_id', $selectedRoom->id)
+                ->where('semester_id', $activeSemesterId)
                 ->where('hari', $currentHari)
+                ->whereHas('sesiKelas', fn ($query) => $query->whereDate('tanggal', $todayDate))
                 ->where('jam_mulai', '<=', $currentTime)
                 ->where('jam_selesai', '>=', $currentTime)
                 ->first();
 
-            // If none is strictly active, get next upcoming schedule today that has not passed yet
             if (!$activeJadwal) {
                 $activeJadwal = Jadwal::with(['dosen', 'mataKuliah', 'ruangan'])
                     ->where('ruangan_id', $selectedRoom->id)
+                    ->where('semester_id', $activeSemesterId)
                     ->where('hari', $currentHari)
+                    ->whereHas('sesiKelas', fn ($query) => $query->whereDate('tanggal', $todayDate))
                     ->where('jam_mulai', '>', $currentTime)
                     ->orderBy('jam_mulai', 'asc')
                     ->first();
             }
         }
 
-        // Find or prepare session for verification
-        $sesi = null;
-        if ($activeJadwal) {
-            $sesi = SesiKelas::where('jadwal_id', $activeJadwal->id)
+        $sesi = $activeJadwal
+            ? SesiKelas::with('masterVerifikasi')
+                ->where('jadwal_id', $activeJadwal->id)
                 ->whereDate('tanggal', $todayDate)
-                ->first();
-
-            if (!$sesi) {
-                $sesi = SesiKelas::where('jadwal_id', $activeJadwal->id)->latest('tanggal')->first();
-            }
-        }
+                ->first()
+            : null;
 
         $allUsers = User::all();
+        $masterVerifikasiList = MasterVerifikasi::aktif()->orderBy('id')->get();
 
-        // Also prepare room feeds with their schedules for grid mode (sesuai jamnya)
-        $roomFeeds = $ruanganList->map(function ($r) use ($currentHari, $currentTime) {
+        $roomFeeds = $ruanganList->map(function ($r) use ($currentHari, $currentTime, $todayDate, $activeSemesterId) {
             $sch = Jadwal::with(['dosen', 'mataKuliah'])
                 ->where('ruangan_id', $r->id)
+                ->where('semester_id', $activeSemesterId)
                 ->where('hari', $currentHari)
+                ->whereHas('sesiKelas', fn ($query) => $query->whereDate('tanggal', $todayDate))
                 ->where('jam_mulai', '<=', $currentTime)
                 ->where('jam_selesai', '>=', $currentTime)
                 ->first();
@@ -171,7 +182,9 @@ class CctvController extends Controller
             if (!$sch) {
                 $sch = Jadwal::with(['dosen', 'mataKuliah'])
                     ->where('ruangan_id', $r->id)
+                    ->where('semester_id', $activeSemesterId)
                     ->where('hari', $currentHari)
+                    ->whereHas('sesiKelas', fn ($query) => $query->whereDate('tanggal', $todayDate))
                     ->where('jam_mulai', '>', $currentTime)
                     ->orderBy('jam_mulai', 'asc')
                     ->first();
@@ -193,7 +206,11 @@ class CctvController extends Controller
             'sesi',
             'now',
             'formattedDate',
+            'activeSemesterId',
+            'hasCurrentOrUpcomingSchedule',
+            'currentMonth',
             'allUsers',
+            'masterVerifikasiList',
             'viewMode',
             'roomFeeds',
             'daftarLantai',
@@ -208,28 +225,27 @@ class CctvController extends Controller
     public function verifikasi(Request $request)
     {
         $validated = $request->validate([
-            'sesi_id' => 'nullable|exists:sesi_kelas,id',
+            'sesi_id' => 'required|exists:sesi_kelas,id',
             'jadwal_id' => 'required|exists:jadwal,id',
             'catatan' => 'nullable|string',
             'user_id' => 'nullable|exists:users,id',
+            'master_verifikasi_id' => [
+                'required',
+                Rule::exists('master_verifikasi', 'id')->where('status', 'aktif'),
+            ],
         ]);
 
         $now = now();
         $userId = $validated['user_id'] ?? (Auth::id() ?? 1);
-
-        if (!empty($validated['sesi_id'])) {
-            $sesi = SesiKelas::find($validated['sesi_id']);
-        } else {
-            $sesi = SesiKelas::firstOrCreate(
-                [
-                    'jadwal_id' => $validated['jadwal_id'],
-                    'tanggal' => $now->format('Y-m-d'),
-                ],
-                ['status_verifikasi' => 'belum'],
-            );
-        }
+        $sesi = SesiKelas::whereKey($validated['sesi_id'])
+            ->where('jadwal_id', $validated['jadwal_id'])
+            ->whereDate('tanggal', $now->toDateString())
+            ->whereHas('jadwal', fn ($query) => $query->where('semester_id', Semester::where('status', 'aktif')->value('id')))
+            ->firstOrFail();
 
         $sesi->status_verifikasi = 'terverifikasi';
+        $sesi->catatan = $validated['catatan'] ?? null;
+        $sesi->master_verifikasi_id = $validated['master_verifikasi_id'];
         $sesi->diverifikasi_oleh = $userId;
         $sesi->diverifikasi_pada = $now;
         $sesi->save();

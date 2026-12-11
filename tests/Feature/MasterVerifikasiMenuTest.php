@@ -23,6 +23,8 @@ class MasterVerifikasiMenuTest extends TestCase
             ->assertOk()
             ->assertSee('href="' . route('master-verifikasi.index') . '"', false)
             ->assertSee('Master Verifikasi')
-            ->assertSee('Konten halaman ini akan ditentukan lebih lanjut.');
+            ->assertSee('Pilihan status kehadiran')
+            ->assertSee('Hadir')
+            ->assertSee('Alpha');
     }
 }

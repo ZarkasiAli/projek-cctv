@@ -7,33 +7,55 @@ use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class JadwalSpreadsheetImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_schedule_templates_can_be_downloaded_as_xlsx_and_csv(): void
+    public function test_schedule_template_can_be_downloaded_as_xlsx_only(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('mata-kuliah.jadwal-template', ['format' => 'xlsx']))
             ->assertOk()
             ->assertDownload('template_jadwal_perkuliahan.xlsx');
 
-        $this->actingAs(User::factory()->create())
-            ->get(route('mata-kuliah.jadwal-template', ['format' => 'csv']))
-            ->assertOk()
-            ->assertDownload('template_jadwal_perkuliahan.csv');
+        $this->get('/mata-kuliah/template-jadwal/csv')->assertNotFound();
     }
 
-    public function test_csv_schedule_file_is_imported_and_redirects_to_the_schedule_page(): void
+    public function test_schedule_template_shows_and_prefills_the_active_semester_id(): void
+    {
+        $semester = Semester::where('status', 'aktif')->firstOrFail();
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'jadwal-template-');
+
+        try {
+            file_put_contents(
+                $temporaryFile,
+                Excel::raw(new JadwalTemplateExport($semester), ExcelFormat::XLSX)
+            );
+            $sheet = IOFactory::load($temporaryFile)->getActiveSheet();
+
+            $this->assertSame('Semester Aktif', $sheet->getCell('A1')->getValue());
+            $this->assertEquals($semester->id, $sheet->getCell('B1')->getValue());
+            $this->assertSame($semester->nama, $sheet->getCell('C1')->getValue());
+            $this->assertSame('ID Semester', $sheet->getCell('A4')->getValue());
+            $this->assertEquals($semester->id, $sheet->getCell('A5')->getValue());
+        } finally {
+            unlink($temporaryFile);
+        }
+    }
+
+    public function test_xlsx_schedule_file_is_imported_and_redirects_to_the_schedule_page(): void
     {
         $this->createMasterData();
 
@@ -41,8 +63,8 @@ class JadwalSpreadsheetImportTest extends TestCase
             ->actingAs(User::factory()->create())
             ->post(route('mata-kuliah.import-jadwal'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
-                    'jadwal.csv',
-                    $this->csvWithRows([
+                    'jadwal.xlsx',
+                    $this->xlsxWithRows([
                         ['MK101', 'DSN101', 'R-101', 'Senin', '1', '2', '07:00', '08:40', 'Teknik Informatika', 'TI-2A'],
                     ])
                 ),
@@ -60,50 +82,32 @@ class JadwalSpreadsheetImportTest extends TestCase
         ]);
     }
 
-    public function test_xlsx_schedule_file_is_imported(): void
+    public function test_csv_schedule_file_is_rejected(): void
     {
         $this->createMasterData();
 
-        $export = new class implements FromArray, WithHeadings
-        {
-            public function array(): array
-            {
-                return [
-                    ['MK101', 'DSN101', 'R-101', 'Selasa', 3, 4, '09:00', '10:40', 'Teknik Informatika', 'TI-2B'],
-                ];
-            }
-
-            public function headings(): array
-            {
-                return array_values(JadwalTemplateExport::HEADINGS);
-            }
-        };
-
-        $this->actingAs(User::factory()->create())
+        $this->from(route('mata-kuliah.index'))
+            ->actingAs(User::factory()->create())
             ->post(route('mata-kuliah.import-jadwal'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
-                    'jadwal.xlsx',
-                    Excel::raw($export, ExcelFormat::XLSX)
+                    'jadwal.csv',
+                    $this->csvWithRows([
+                        ['MK101', 'DSN101', 'R-101', 'Senin', '1', '2', '07:00', '08:40', 'Teknik Informatika', 'TI-2A'],
+                    ])
                 ),
             ])
-            ->assertRedirect(route('jadwal.index'))
-            ->assertSessionHas('success', '1 jadwal berhasil diimpor.');
+            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertSessionHasErrors('jadwal_file');
 
-        $this->assertDatabaseHas('jadwal', [
-            'hari' => 'Selasa',
-            'jam_ke_mulai' => 3,
-            'jam_ke_selesai' => 4,
-            'jam_mulai' => '09:00:00',
-            'jam_selesai' => '10:40:00',
-        ]);
+        $this->assertSame(0, Jadwal::count());
     }
 
     public function test_invalid_reference_cancels_the_entire_file_and_reports_the_row(): void
     {
         $this->createMasterData();
         $file = UploadedFile::fake()->createWithContent(
-            'jadwal.csv',
-            $this->csvWithRows([
+            'jadwal.xlsx',
+            $this->xlsxWithRows([
                 ['MK101', 'DSN101', 'R-101', 'Senin', '1', '2', '07:00', '08:40', 'Teknik Informatika', 'TI-2A'],
                 ['MK-TIDAK-ADA', 'DSN101', 'R-101', 'Selasa', '3', '4', '09:00', '10:40', 'Teknik Informatika', 'TI-2B'],
             ])
@@ -115,7 +119,30 @@ class JadwalSpreadsheetImportTest extends TestCase
             ->assertRedirect(route('mata-kuliah.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
-                    static fn (string $error): bool => str_contains($error, "Baris 3: Kode Mata Kuliah 'MK-TIDAK-ADA'")
+                    static fn (string $error): bool => str_contains($error, "Baris 6: Kode Mata Kuliah 'MK-TIDAK-ADA'")
+                );
+            });
+
+        $this->assertSame(0, Jadwal::count());
+    }
+
+    public function test_rows_for_a_different_semester_are_rejected_atomically(): void
+    {
+        $this->createMasterData();
+        $this->from(route('mata-kuliah.index'))
+            ->actingAs(User::factory()->create())
+            ->post(route('mata-kuliah.import-jadwal'), [
+                'jadwal_file' => UploadedFile::fake()->createWithContent(
+                    'jadwal.xlsx',
+                    $this->xlsxWithRows([
+                        ['MK101', 'DSN101', 'R-101', 'Senin', '1', '2', '07:00', '08:40', 'Teknik Informatika', 'TI-2A'],
+                    ], 999)
+                ),
+            ])
+            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertSessionHas('import_errors', function (array $errors): bool {
+                return collect($errors)->contains(
+                    static fn (string $error): bool => str_contains($error, 'Baris 5: ID Semester harus sesuai semester aktif')
                 );
             });
 
@@ -133,12 +160,12 @@ class JadwalSpreadsheetImportTest extends TestCase
         $this->from(route('mata-kuliah.index'))
             ->actingAs(User::factory()->create())
             ->post(route('mata-kuliah.import-jadwal'), [
-                'jadwal_file' => UploadedFile::fake()->createWithContent('jadwal.csv', $this->csvWithRows($rows)),
+                'jadwal_file' => UploadedFile::fake()->createWithContent('jadwal.xlsx', $this->xlsxWithRows($rows)),
             ])
             ->assertRedirect(route('mata-kuliah.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
-                    static fn (string $error): bool => str_contains($error, 'Baris 3: jadwal bentrok')
+                    static fn (string $error): bool => str_contains($error, 'Baris 6: jadwal bentrok')
                 );
             });
 
@@ -153,8 +180,10 @@ class JadwalSpreadsheetImportTest extends TestCase
         $course = MasterMataKuliah::where('kode_mata_kuliah', 'MK101')->firstOrFail();
         $existingSchedule = new Jadwal([
             'ruangan_id' => $room->id,
+            'semester_id' => Semester::where('status', 'aktif')->value('id'),
             'dosen_id' => $lecturer->id,
             'mata_kuliah_id' => $course->id,
+            'semester_id' => Semester::where('status', 'aktif')->value('id'),
             'hari' => 'Senin',
             'jam_ke_mulai' => 1,
             'jam_ke_selesai' => 2,
@@ -170,8 +199,8 @@ class JadwalSpreadsheetImportTest extends TestCase
             ->actingAs(User::factory()->create())
             ->post(route('mata-kuliah.import-jadwal'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
-                    'jadwal.csv',
-                    $this->csvWithRows([
+                    'jadwal.xlsx',
+                    $this->xlsxWithRows([
                         ['MK101', 'DSN101', 'R-101', 'Senin', '1', '2', '07:00', '08:40', 'Teknik Informatika', 'TI-2B'],
                     ])
                 ),
@@ -179,7 +208,7 @@ class JadwalSpreadsheetImportTest extends TestCase
             ->assertRedirect(route('mata-kuliah.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
-                    static fn (string $error): bool => str_contains($error, 'Baris 2: jadwal bentrok')
+                    static fn (string $error): bool => str_contains($error, 'Baris 5: jadwal bentrok')
                 );
             });
 
@@ -217,5 +246,44 @@ class JadwalSpreadsheetImportTest extends TestCase
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * @param  list<list<string>>  $rows
+     */
+    private function xlsxWithRows(array $rows, ?int $semesterId = null): string
+    {
+        $semesterId ??= (int) Semester::where('status', 'aktif')->value('id');
+        $rows = array_map(
+            static fn (array $row): array => [$semesterId, ...$row],
+            $rows
+        );
+
+        $export = new class($rows) implements FromArray, WithHeadings, WithCustomStartCell
+        {
+            /**
+             * @param  list<list<string>>  $rows
+             */
+            public function __construct(private array $rows)
+            {
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return array_values(JadwalTemplateExport::HEADINGS);
+            }
+
+            public function startCell(): string
+            {
+                return 'A4';
+            }
+        };
+
+        return Excel::raw($export, ExcelFormat::XLSX);
     }
 }

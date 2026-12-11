@@ -6,6 +6,7 @@ use App\Models\Jadwal;
 use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
+use App\Models\Semester;
 use App\Models\SesiKelas;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,42 +18,46 @@ class SesiKelasGenerationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_command_generates_only_matching_day_sessions_and_is_idempotent(): void
+    public function test_command_generates_monthly_sessions_for_matching_days_and_is_idempotent(): void
     {
         $mondaySchedule = $this->createSchedule('Senin', 1);
-        $this->createSchedule('Selasa', 2);
+        $tuesdaySchedule = $this->createSchedule('Selasa', 2);
 
-        $this->artisan('sesi:generate', ['--date' => '2026-12-09'])
+        $this->artisan('sesi:generate', ['--month' => '2026-12'])
             ->assertSuccessful();
 
-        $this->assertDatabaseCount('sesi_kelas', 0);
+        $mondaySession = SesiKelas::where('jadwal_id', $mondaySchedule->id)->firstOrFail();
+        $tuesdaySession = SesiKelas::where('jadwal_id', $tuesdaySchedule->id)->firstOrFail();
+        $this->assertSame('Senin', SesiKelas::getIndonesianDayName($mondaySession->tanggal));
+        $this->assertSame('Selasa', SesiKelas::getIndonesianDayName($tuesdaySession->tanggal));
+        $this->assertSame('2026-12', $mondaySession->tanggal->format('Y-m'));
+        $this->assertSame('belum', $mondaySession->status_verifikasi);
+        $this->assertDatabaseCount('sesi_kelas', 9);
 
-        $this->artisan('sesi:generate', ['--date' => '2026-12-07'])
+        $this->artisan('sesi:generate', ['--month' => '2026-12'])
             ->assertSuccessful();
 
-        $session = SesiKelas::where('jadwal_id', $mondaySchedule->id)->firstOrFail();
-        $this->assertSame('2026-12-07', $session->tanggal->toDateString());
-        $this->assertSame('belum', $session->status_verifikasi);
-        $this->assertDatabaseCount('sesi_kelas', 1);
-
-        $this->artisan('sesi:generate', ['--date' => '2026-12-07'])
-            ->assertSuccessful();
-
-        $this->assertDatabaseCount('sesi_kelas', 1);
+        $this->assertDatabaseCount('sesi_kelas', 9);
     }
 
-    public function test_manual_generation_does_not_use_schedules_from_other_days(): void
+    public function test_manual_generation_creates_sessions_for_the_selected_month(): void
     {
         $this->createSchedule('Senin', 1);
+        $user = User::factory()->create();
 
-        $this->actingAs(User::factory()->create())
+        $this->actingAs($user)
+            ->get(route('sesi.index', ['bulan' => '2026-12']))
+            ->assertOk()
+            ->assertSee('Generate Sesi Bulan Ini');
+
+        $this->actingAs($user)
             ->post('/generate-sesi', [
-            'tanggal' => '2026-12-09',
+            'bulan' => '2026-12',
         ])
-            ->assertRedirect(route('sesi.index', ['tanggal' => '2026-12-09']))
-            ->assertSessionHasErrors('tanggal');
+            ->assertRedirect(route('sesi.index', ['bulan' => '2026-12']))
+            ->assertSessionHas('success', '4 sesi berhasil dibuat untuk Desember 2026.');
 
-        $this->assertDatabaseCount('sesi_kelas', 0);
+        $this->assertDatabaseCount('sesi_kelas', 4);
     }
 
     private function createSchedule(string $day, int $sequence): Jadwal
@@ -76,6 +81,7 @@ class SesiKelasGenerationTest extends TestCase
 
         $attributes = [
             'ruangan_id' => $room->id,
+            'semester_id' => Semester::where('status', 'aktif')->value('id'),
             'dosen_id' => $dosen->id,
             'mata_kuliah_id' => $mataKuliah->id,
             'hari' => $day,

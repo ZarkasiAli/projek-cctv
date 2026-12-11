@@ -5,10 +5,12 @@ use App\Http\Controllers\CctvController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenController;
 use App\Http\Controllers\JadwalController;
+use App\Http\Controllers\MasterVerifikasiController;
 use App\Http\Controllers\MataKuliahController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RuanganController;
 use App\Http\Controllers\SesiKelasController;
+use App\Http\Controllers\SemesterController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Middleware\EnsureActiveUser;
@@ -54,7 +56,7 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class])->group(function () {
     Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
     Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
     Route::get('/mata-kuliah/template-jadwal/{format}', [JadwalController::class, 'downloadTemplate'])
-        ->where('format', 'xlsx|csv')
+        ->where('format', 'xlsx')
         ->name('mata-kuliah.jadwal-template');
     Route::post('/mata-kuliah/import-jadwal', [JadwalController::class, 'importSpreadsheet'])
         ->name('mata-kuliah.import-jadwal');
@@ -67,7 +69,11 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class])->group(function () {
     Route::delete('/jadwal/{id}', [JadwalController::class, 'destroy'])->name('jadwal.destroy');
 
     // Master Verifikasi
-    Route::view('/master-verifikasi', 'master_verifikasi.index')->name('master-verifikasi.index');
+    Route::get('/master-verifikasi', [MasterVerifikasiController::class, 'index'])->name('master-verifikasi.index');
+    Route::get('/master-semester', [SemesterController::class, 'index'])->name('semester.index');
+    Route::post('/master-semester', [SemesterController::class, 'store'])->name('semester.store');
+    Route::patch('/master-semester/{semester}/deactivate', [SemesterController::class, 'deactivate'])->name('semester.deactivate');
+    Route::patch('/master-semester/{semester}/activate', [SemesterController::class, 'activate'])->name('semester.activate');
 
     // Generate Sesi Kelas
     Route::get('/generate-sesi', [SesiKelasController::class, 'index'])->name('sesi.index');
