@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class SuperAdminUserManagementTest extends TestCase
@@ -31,6 +33,57 @@ class SuperAdminUserManagementTest extends TestCase
         $response->assertSee('statusConfirmationModal', false);
         $response->assertSee('data-next-status="Nonaktifkan"', false);
         $response->assertDontSee('Ubah status akun ini?', false);
+    }
+
+    public function test_users_created_by_superadmin_are_sent_an_email_verification_link(): void
+    {
+        Notification::fake();
+
+        $superadmin = User::factory()->create([
+            'role' => 'superadmin',
+        ]);
+
+        $this->actingAs($superadmin)
+            ->post(route('users.store'), [
+                'nama' => 'User Baru',
+                'email' => 'user-baru@example.com',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+                'role' => 'manajemen',
+            ])
+            ->assertRedirect(route('users.index'));
+
+        $user = User::where('email', 'user-baru@example.com')->firstOrFail();
+
+        $this->assertNull($user->email_verified_at);
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    public function test_changing_a_users_email_requires_verification_again(): void
+    {
+        Notification::fake();
+
+        $superadmin = User::factory()->create([
+            'role' => 'superadmin',
+        ]);
+        $user = User::factory()->create([
+            'email' => 'old-address@example.com',
+        ]);
+
+        $this->actingAs($superadmin)
+            ->put(route('users.update', $user), [
+                'nama' => $user->nama,
+                'email' => 'new-address@example.com',
+                'role' => $user->role,
+                'password' => null,
+                'password_confirmation' => null,
+            ])
+            ->assertRedirect(route('users.index'));
+
+        $user->refresh();
+
+        $this->assertNull($user->email_verified_at);
+        Notification::assertSentTo($user, VerifyEmail::class);
     }
 
     public function test_non_superadmin_cannot_access_user_management_page(): void

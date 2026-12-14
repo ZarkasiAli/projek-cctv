@@ -14,6 +14,7 @@ class AuthController extends Controller
         if (Auth::check()) {
             return redirect()->route('dashboard');
         }
+
         return view('auth.login');
     }
 
@@ -22,6 +23,7 @@ class AuthController extends Controller
         if (Auth::check()) {
             return redirect()->route('dashboard');
         }
+
         return view('auth.register');
     }
 
@@ -46,13 +48,14 @@ class AuthController extends Controller
             'nama' => $validated['nama'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
-            'role' => 'admin',
+            'role' => 'manajemen',
         ]);
 
         Auth::login($user);
         $request->session()->regenerate();
+        $user->sendEmailVerificationNotification();
 
-        return redirect()->route('dashboard')->with('success', 'Pendaftaran akun berhasil! Selamat datang, ' . $user->nama);
+        return redirect()->route('verification.notice')->with('status', 'verification-link-sent');
     }
 
     public function login(Request $request)
@@ -79,6 +82,11 @@ class AuthController extends Controller
 
             Auth::login($user, $request->filled('remember'));
             $request->session()->regenerate();
+
+            if (! $user->hasVerifiedEmail()) {
+                return redirect()->route('verification.notice');
+            }
+
             return redirect()->intended(route('dashboard'));
         }
 
@@ -89,6 +97,11 @@ class AuthController extends Controller
             'status_aktif' => true,
         ], $request->filled('remember'))) {
             $request->session()->regenerate();
+
+            if (! Auth::user()->hasVerifiedEmail()) {
+                return redirect()->route('verification.notice');
+            }
+
             return redirect()->intended(route('dashboard'));
         }
 

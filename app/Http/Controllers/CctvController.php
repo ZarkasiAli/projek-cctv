@@ -7,7 +7,6 @@ use App\Models\MasterVerifikasi;
 use App\Models\Ruangan;
 use App\Models\Semester;
 use App\Models\SesiKelas;
-use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,6 +47,7 @@ class CctvController extends Controller
             5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
             9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
         ];
+
         return "{$date->format('d')} {$months[$date->month]} {$date->format('Y')}";
     }
 
@@ -62,6 +62,7 @@ class CctvController extends Controller
             'Friday' => 'Jumat',
             'Saturday' => 'Sabtu',
         ];
+
         return $days[$dayName] ?? $dayName;
     }
 
@@ -98,6 +99,7 @@ class CctvController extends Controller
                 if ($numA === $numB) {
                     return strcmp($a, $b);
                 }
+
                 return $numA <=> $numB;
             })
             ->values();
@@ -147,7 +149,7 @@ class CctvController extends Controller
                 ->where('jam_selesai', '>=', $currentTime)
                 ->first();
 
-            if (!$activeJadwal) {
+            if (! $activeJadwal) {
                 $activeJadwal = Jadwal::with(['dosen', 'mataKuliah', 'ruangan'])
                     ->where('ruangan_id', $selectedRoom->id)
                     ->where('semester_id', $activeSemesterId)
@@ -166,7 +168,6 @@ class CctvController extends Controller
                 ->first()
             : null;
 
-        $allUsers = User::all();
         $masterVerifikasiList = MasterVerifikasi::aktif()->orderBy('id')->get();
 
         $roomFeeds = $ruanganList->map(function ($r) use ($currentHari, $currentTime, $todayDate, $activeSemesterId) {
@@ -179,7 +180,7 @@ class CctvController extends Controller
                 ->where('jam_selesai', '>=', $currentTime)
                 ->first();
 
-            if (!$sch) {
+            if (! $sch) {
                 $sch = Jadwal::with(['dosen', 'mataKuliah'])
                     ->where('ruangan_id', $r->id)
                     ->where('semester_id', $activeSemesterId)
@@ -209,7 +210,6 @@ class CctvController extends Controller
             'activeSemesterId',
             'hasCurrentOrUpcomingSchedule',
             'currentMonth',
-            'allUsers',
             'masterVerifikasiList',
             'viewMode',
             'roomFeeds',
@@ -228,7 +228,6 @@ class CctvController extends Controller
             'sesi_id' => 'required|exists:sesi_kelas,id',
             'jadwal_id' => 'required|exists:jadwal,id',
             'catatan' => 'nullable|string',
-            'user_id' => 'nullable|exists:users,id',
             'master_verifikasi_id' => [
                 'required',
                 Rule::exists('master_verifikasi', 'id')->where('status', 'aktif'),
@@ -236,7 +235,12 @@ class CctvController extends Controller
         ]);
 
         $now = now();
-        $userId = $validated['user_id'] ?? (Auth::id() ?? 1);
+        $userId = Auth::id();
+
+        if ($userId === null) {
+            abort(401);
+        }
+
         $sesi = SesiKelas::whereKey($validated['sesi_id'])
             ->where('jadwal_id', $validated['jadwal_id'])
             ->whereDate('tanggal', $now->toDateString())

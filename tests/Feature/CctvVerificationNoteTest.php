@@ -56,6 +56,9 @@ class CctvVerificationNoteTest extends TestCase
             'status_verifikasi' => 'belum',
         ]);
         $attendance = MasterVerifikasi::where('nama', 'Hadir')->firstOrFail();
+        $otherUser = User::factory()->create([
+            'role' => 'superadmin',
+        ]);
         $note = 'Kelas berlangsung tertib dan sesuai jadwal.';
 
         $this->actingAs($user)
@@ -63,13 +66,15 @@ class CctvVerificationNoteTest extends TestCase
             ->assertOk()
             ->assertSee('Status Kehadiran')
             ->assertSee('Hadir')
-            ->assertSee('Alpha');
+            ->assertSee('Alpha')
+            ->assertSee($user->nama.' ('.$user->role.')')
+            ->assertDontSee('name="user_id"', false);
 
         $this->actingAs($user)
             ->post(route('cctv.verifikasi'), [
                 'sesi_id' => $session->id,
                 'jadwal_id' => $schedule->id,
-                'user_id' => $user->id,
+                'user_id' => $otherUser->id,
                 'catatan' => $note,
                 'master_verifikasi_id' => $attendance->id,
             ])

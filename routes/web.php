@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CctvController;
 use App\Http\Controllers\DashboardController;
@@ -9,11 +10,13 @@ use App\Http\Controllers\MasterVerifikasiController;
 use App\Http\Controllers\MataKuliahController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RuanganController;
-use App\Http\Controllers\SesiKelasController;
 use App\Http\Controllers\SemesterController;
+use App\Http\Controllers\SesiKelasController;
 use App\Http\Controllers\UserController;
-use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\EnsureActiveUser;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -31,56 +34,85 @@ Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->nam
 Route::get('/auth/google', [GoogleController::class, 'redirectToGoogle'])->name('google.login');
 Route::get('/auth/google/callback', [GoogleController::class, 'handleGoogleCallback']);
 
+Route::get('/email/verify', function () {
+    return view('auth.verify-email');
+})->middleware('auth')->name('verification.notice');
+
+Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
+    $request->fulfill();
+
+    return redirect()->route('dashboard')->with('success', 'Email berhasil diverifikasi.');
+})->middleware(['auth', 'signed'])->name('verification.verify');
+
+Route::post('/email/verification-notification', function (Request $request) {
+    if ($request->user()->hasVerifiedEmail()) {
+        return redirect()->route('dashboard');
+    }
+
+    $request->user()->sendEmailVerificationNotification();
+
+    return back()->with('status', 'verification-link-sent');
+})->middleware(['auth', 'throttle:6,1'])->name('verification.send');
+
 // Main Application Routes
-Route::middleware(['web', 'auth', EnsureActiveUser::class])->group(function () {
+Route::middleware(['web', 'auth', EnsureActiveUser::class, 'verified'])->group(function () {
     // Dashboard
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/api/dashboard-status', [DashboardController::class, 'liveStatus'])->name('dashboard.api');
 
     // Manajemen Ruangan & CCTV
     Route::get('/ruangan', [RuanganController::class, 'index'])->name('ruangan.index');
-    Route::post('/ruangan', [RuanganController::class, 'store'])->name('ruangan.store');
-    Route::put('/ruangan/{id}', [RuanganController::class, 'update'])->name('ruangan.update');
-    Route::delete('/ruangan/{id}', [RuanganController::class, 'destroy'])->name('ruangan.destroy');
 
     // Master Dosen
     Route::get('/dosen', [DosenController::class, 'index'])->name('dosen.index');
-    Route::post('/dosen', [DosenController::class, 'store'])->name('dosen.store');
-    Route::put('/dosen/{id}', [DosenController::class, 'update'])->name('dosen.update');
-    Route::patch('/dosen/{id}/toggle-status', [DosenController::class, 'toggleStatus'])->name('dosen.toggle');
-    Route::delete('/dosen/{id}', [DosenController::class, 'destroy'])->name('dosen.destroy');
 
     // Master Mata Kuliah
     Route::get('/mata-kuliah', [MataKuliahController::class, 'index'])->name('mata-kuliah.index');
-    Route::post('/mata-kuliah', [MataKuliahController::class, 'store'])->name('mata-kuliah.store');
-    Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
-    Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
     Route::get('/mata-kuliah/template-jadwal/{format}', [JadwalController::class, 'downloadTemplate'])
         ->where('format', 'xlsx')
         ->name('mata-kuliah.jadwal-template');
-    Route::post('/mata-kuliah/import-jadwal', [JadwalController::class, 'importSpreadsheet'])
-        ->name('mata-kuliah.import-jadwal');
 
     // Input Jadwal Kuliah
     Route::get('/jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
     Route::post('/jadwal/filter', [JadwalController::class, 'index'])->name('jadwal.filter');
-    Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
-    Route::put('/jadwal/{id}', [JadwalController::class, 'update'])->name('jadwal.update');
-    Route::delete('/jadwal/{id}', [JadwalController::class, 'destroy'])->name('jadwal.destroy');
 
     // Master Verifikasi
     Route::get('/master-verifikasi', [MasterVerifikasiController::class, 'index'])->name('master-verifikasi.index');
     Route::get('/master-semester', [SemesterController::class, 'index'])->name('semester.index');
-    Route::post('/master-semester', [SemesterController::class, 'store'])->name('semester.store');
-    Route::patch('/master-semester/{semester}/deactivate', [SemesterController::class, 'deactivate'])->name('semester.deactivate');
-    Route::patch('/master-semester/{semester}/activate', [SemesterController::class, 'activate'])->name('semester.activate');
 
     // Generate Sesi Kelas
     Route::get('/generate-sesi', [SesiKelasController::class, 'index'])->name('sesi.index');
-    Route::post('/generate-sesi', [SesiKelasController::class, 'generate'])->name('sesi.generate');
 
     // Monitoring CCTV
     Route::get('/cctv', [CctvController::class, 'index'])->name('cctv.index');
+
+    Route::middleware(AdminMiddleware::class)->group(function (): void {
+        Route::post('/ruangan', [RuanganController::class, 'store'])->name('ruangan.store');
+        Route::put('/ruangan/{id}', [RuanganController::class, 'update'])->name('ruangan.update');
+        Route::delete('/ruangan/{id}', [RuanganController::class, 'destroy'])->name('ruangan.destroy');
+
+        Route::post('/dosen', [DosenController::class, 'store'])->name('dosen.store');
+        Route::put('/dosen/{id}', [DosenController::class, 'update'])->name('dosen.update');
+        Route::patch('/dosen/{id}/toggle-status', [DosenController::class, 'toggleStatus'])->name('dosen.toggle');
+        Route::delete('/dosen/{id}', [DosenController::class, 'destroy'])->name('dosen.destroy');
+
+        Route::post('/mata-kuliah', [MataKuliahController::class, 'store'])->name('mata-kuliah.store');
+        Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
+        Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
+        Route::post('/mata-kuliah/import-jadwal', [JadwalController::class, 'importSpreadsheet'])
+            ->name('mata-kuliah.import-jadwal');
+
+        Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
+        Route::put('/jadwal/{id}', [JadwalController::class, 'update'])->name('jadwal.update');
+        Route::delete('/jadwal/{id}', [JadwalController::class, 'destroy'])->name('jadwal.destroy');
+
+        Route::post('/master-semester', [SemesterController::class, 'store'])->name('semester.store');
+        Route::patch('/master-semester/{semester}/deactivate', [SemesterController::class, 'deactivate'])->name('semester.deactivate');
+        Route::patch('/master-semester/{semester}/activate', [SemesterController::class, 'activate'])->name('semester.activate');
+
+        Route::post('/generate-sesi', [SesiKelasController::class, 'generate'])->name('sesi.generate');
+    });
+
     Route::post('/cctv/verifikasi', [CctvController::class, 'verifikasi'])->name('cctv.verifikasi');
 
     // User Management (Khusus Super Admin)

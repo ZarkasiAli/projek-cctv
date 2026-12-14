@@ -404,23 +404,12 @@
                         <input type="hidden" name="jadwal_id" value="{{ $activeJadwal->id }}">
                         <input type="hidden" name="sesi_id" value="{{ $sesi->id }}">
 
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Petugas Verifikator -->
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wide">Petugas Verifikator</label>
-                                <div class="relative">
-                                    <select name="user_id" class="w-full pl-3.5 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none">
-                                        @foreach($allUsers as $u)
-                                            <option value="{{ $u->id }}" {{ (auth()->id() == $u->id) ? 'selected' : '' }}>
-                                                {{ $u->nama }} ({{ $u->role }})
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-400">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                        </svg>
-                                    </div>
+                                <div class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 sm:text-sm">
+                                    {{ auth()->user()->nama }} ({{ auth()->user()->role }})
                                 </div>
                             </div>
 

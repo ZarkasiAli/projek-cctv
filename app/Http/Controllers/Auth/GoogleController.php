@@ -4,41 +4,103 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
+use Laravel\Socialite\Two\InvalidStateException;
 
 class GoogleController extends Controller
 {
-    public function redirectToGoogle()
+    public function redirectToGoogle(): RedirectResponse
     {
-        /** @var \Laravel\Socialite\Two\GoogleProvider $driver */
+        if (! $this->hasGoogleCredentials()) {
+            return $this->missingCredentialsResponse();
+        }
+
+        /** @var GoogleProvider $driver */
         $driver = Socialite::driver('google');
 
         return $driver->with(['prompt' => 'select_account'])->redirect();
     }
 
-    public function handleGoogleCallback()
+    public function handleGoogleCallback(Request $request): RedirectResponse
     {
+        if (! $this->hasGoogleCredentials()) {
+            return $this->missingCredentialsResponse();
+        }
+
         try {
-            // Tambahkan baris komentar ini persis di atas variabelnya
             /** @var \Laravel\Socialite\Two\User $googleUser */
             $googleUser = Socialite::driver('google')->user();
-
-            $user = User::where('email', $googleUser->email)->first();
-            if ($user) {
-                if (! $user->status_aktif) {
-                    return redirect('/login')->with('error', 'Akun Anda dinonaktifkan. Silakan hubungi Super Admin.');
-                }
-
-                $user->update(['google_id' => $googleUser->id]);
-                Auth::login($user);
-                return redirect()->intended('/dashboard');
-            } else {
-                return redirect()->back()->with('error', 'Email tidak terdaftar!');
-            }
-
-        } catch (\Exception $e) {
-            return redirect('/login')->with('error', 'Login Google gagal!');
+        } catch (InvalidStateException) {
+            return redirect()->route('login')->with('error', 'Sesi login Google kedaluwarsa. Silakan coba lagi.');
         }
+
+        $email = $googleUser->getEmail();
+        $googleId = $googleUser->getId();
+        $googleData = $googleUser->getRaw();
+        $emailIsVerified = filter_var(
+            $googleData['email_verified'] ?? $googleData['verified_email'] ?? false,
+            FILTER_VALIDATE_BOOLEAN,
+        );
+
+        if (! is_string($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $emailIsVerified) {
+            return redirect()->route('login')->with('error', 'Google tidak memberikan email terverifikasi untuk akun ini.');
+        }
+
+        if (! is_string($googleId) || $googleId === '') {
+            return redirect()->route('login')->with('error', 'Google tidak memberikan identitas akun yang valid.');
+        }
+
+        $user = User::query()->where('google_id', $googleId)->first()
+            ?? User::query()->where('email', $email)->first();
+
+        if ($user !== null && $user->google_id !== null && $user->google_id !== $googleId) {
+            return redirect()->route('login')->with('error', 'Email ini sudah terhubung ke akun Google lain.');
+        }
+
+        if ($user !== null && ! $user->status_aktif) {
+            return redirect()->route('login')->with('error', 'Akun Anda dinonaktifkan. Silakan hubungi Super Admin.');
+        }
+
+        if ($user === null) {
+            $user = User::create([
+                'nama' => $googleUser->getName() ?: strstr($email, '@', true),
+                'email' => $email,
+                'password' => Str::random(64),
+                'role' => 'manajemen',
+                'status_aktif' => true,
+                'google_id' => $googleId,
+            ]);
+        }
+
+        if ($user->email_verified_at === null || $user->google_id === null) {
+            $user->forceFill([
+                'google_id' => $googleId,
+                'email_verified_at' => now(),
+            ])->save();
+        }
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('dashboard'));
+    }
+
+    private function hasGoogleCredentials(): bool
+    {
+        return filled(config('services.google.client_id'))
+            && filled(config('services.google.client_secret'));
+    }
+
+    private function missingCredentialsResponse(): RedirectResponse
+    {
+        return redirect()->route('login')->with(
+            'error',
+            'Login Google belum dikonfigurasi. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di file .env.',
+        );
     }
 }

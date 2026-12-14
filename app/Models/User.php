@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements MustVerifyEmail
 {
     use HasFactory, Notifiable;
 
@@ -24,12 +25,14 @@ class User extends Authenticatable
     public function isSuperAdmin(): bool
     {
         $role = strtolower(trim((string) $this->role));
+
         return in_array($role, ['superadmin', 'super admin', 'super_admin']);
     }
 
     public function isAdmin(): bool
     {
         $role = strtolower(trim((string) $this->role));
+
         return in_array($role, ['admin', 'superadmin', 'super admin', 'super_admin']);
     }
 
@@ -48,6 +51,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'status_aktif' => 'boolean',
+            'email_verified_at' => 'datetime',
         ];
     }
 

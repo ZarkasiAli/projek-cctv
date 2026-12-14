@@ -70,14 +70,15 @@ class UserController extends Controller
             'role' => 'required|in:superadmin,admin,manajemen',
         ]);
 
-        User::create([
+        $user = User::create([
             'nama' => $validated['nama'],
             'email' => $validated['email'],
             'password' => $validated['password'],
             'role' => $validated['role'],
         ]);
+        $user->sendEmailVerificationNotification();
 
-        return redirect()->route('users.index')->with('success', 'User baru berhasil ditambahkan.');
+        return redirect()->route('users.index')->with('success', 'User baru berhasil ditambahkan. Tautan verifikasi dikirim ke email.');
     }
 
     public function update(Request $request, User $user)
@@ -86,10 +87,12 @@ class UserController extends Controller
 
         $validated = $request->validate([
             'nama' => 'required|string|max:100',
-            'email' => ['required', 'email', 'unique:users,email,' . $user->id],
+            'email' => ['required', 'email', 'unique:users,email,'.$user->id],
             'role' => 'required|in:superadmin,admin,manajemen',
             'password' => 'nullable|string|min:8|confirmed',
         ]);
+
+        $emailChanged = $user->email !== $validated['email'];
 
         $user->fill([
             'nama' => $validated['nama'],
@@ -97,11 +100,19 @@ class UserController extends Controller
             'role' => $validated['role'],
         ]);
 
+        if ($emailChanged) {
+            $user->email_verified_at = null;
+        }
+
         if (! empty($validated['password'])) {
             $user->password = $validated['password'];
         }
 
         $user->save();
+
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
 
         return redirect()->route('users.index')->with('success', 'Data user berhasil diperbarui.');
     }
