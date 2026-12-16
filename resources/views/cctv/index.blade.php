@@ -32,29 +32,53 @@
         <!-- FILTER KATEGORI, LANTAI & SELEKSI RUANGAN -->
         <div class="flex flex-col sm:flex-row flex-wrap sm:items-center justify-end gap-2.5">
             <!-- Tabs Kategori Ruangan -->
-            <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
+            <div class="grid w-full grid-cols-3 items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-[10px] font-semibold shadow-inner sm:inline-flex sm:w-auto sm:text-xs">
                 <a
                     href="{{ route('cctv.index', ['kategori' => 'kuliah']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'kuliah' ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                    class="px-2 sm:px-3 py-1.5 rounded-xl text-center transition-all {{ $selectedKategori === 'kuliah' ? 'bg-blue-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                 >
-                    Ruang Kuliah ({{ $kuliahCount }})
+                    Kuliah ({{ $kuliahCount }})
                 </a>
                 <a
                     href="{{ route('cctv.index', ['kategori' => 'non_kuliah']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'non_kuliah' ? 'bg-amber-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                    class="px-2 sm:px-3 py-1.5 rounded-xl text-center transition-all {{ $selectedKategori === 'non_kuliah' ? 'bg-amber-600 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                 >
                     Non-Kuliah ({{ $nonKuliahCount }})
                 </a>
                 <a
                     href="{{ route('cctv.index', ['kategori' => 'all']) }}"
-                    class="px-3 py-1.5 rounded-xl transition-all shrink-0 {{ $selectedKategori === 'all' ? 'bg-slate-800 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
+                    class="px-2 sm:px-3 py-1.5 rounded-xl text-center transition-all {{ $selectedKategori === 'all' ? 'bg-slate-800 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-white/60' }}"
                 >
                     Semua ({{ $allCount }})
                 </a>
             </div>
 
+            <div class="w-full sm:hidden">
+                <label for="cctvFloorSelect" class="sr-only">Pilih lantai</label>
+                <select
+                    id="cctvFloorSelect"
+                    onchange="window.location.href=this.value"
+                    class="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                    <option
+                        value="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['kategori' => $selectedKategori])) }}"
+                        {{ !request('lantai') ? 'selected' : '' }}
+                    >
+                        Semua Lantai
+                    </option>
+                    @foreach($daftarLantai as $lt)
+                        <option
+                            value="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['kategori' => $selectedKategori, 'lantai' => $lt])) }}"
+                            {{ request('lantai') == $lt ? 'selected' : '' }}
+                        >
+                            {{ $lt }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
             <!-- Filter Berdasarkan Lantai Saja -->
-            <div class="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
+            <div class="hidden sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-2xl border border-slate-200/80 text-xs font-semibold shadow-inner">
                 <span class="px-2.5 text-[11px] uppercase font-extrabold text-slate-400 shrink-0">Lantai:</span>
                 <a 
                     href="{{ route('cctv.index', array_merge(request()->except(['lantai', 'ruangan_id']), ['kategori' => $selectedKategori, 'lantai' => ''])) }}" 
@@ -74,11 +98,11 @@
 
             <!-- Pilih Ruangan di Lantai Aktif -->
             @if($ruanganList->isNotEmpty())
-            <div class="relative inline-flex items-center">
+            <div class="relative inline-flex w-full items-center sm:w-auto">
                 <select 
                     id="cctvRoomSelect" 
                     onchange="window.location.href=this.value" 
-                    class="h-9 sm:h-10 text-xs font-bold bg-white text-slate-800 border border-slate-200 rounded-xl pl-3.5 pr-9 appearance-none focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-xs cursor-pointer hover:border-slate-300 transition-colors"
+                    class="h-10 w-full appearance-none rounded-xl border border-slate-200 bg-white pl-3.5 pr-9 text-xs font-bold text-slate-800 shadow-xs transition-colors hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-auto"
                 >
                     @foreach($ruanganList as $r)
                         <option 

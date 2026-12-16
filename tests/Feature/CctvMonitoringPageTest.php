@@ -67,6 +67,24 @@ class CctvMonitoringPageTest extends TestCase
         $response->assertSee('room-page-next', false);
     }
 
+    public function test_cctv_filter_offers_a_mobile_floor_dropdown_before_the_room_selector(): void
+    {
+        Ruangan::create([
+            'nama' => 'Ruang Lantai 5',
+            'kode_ruangan' => 'L5-1',
+            'lokasi' => 'Lantai 5',
+            'link_stream_cctv' => 'https://example.com/live/floor-5.m3u8',
+        ]);
+
+        $response = $this->get('/cctv?kategori=kuliah');
+
+        $response->assertOk();
+        $response->assertSee('id="cctvFloorSelect"', false);
+        $response->assertSee('Semua Lantai', false);
+        $response->assertSee('Lantai 5');
+        $response->assertSee('id="cctvRoomSelect"', false);
+    }
+
     public function test_cctv_grid_shows_all_playable_streams_and_marks_unavailable_ones(): void
     {
         Ruangan::create([

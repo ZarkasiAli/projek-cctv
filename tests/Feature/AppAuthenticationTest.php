@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\GoogleProvider;
 use Laravel\Socialite\Two\User as GoogleUser;
 use Mockery;
 use Tests\TestCase;
@@ -109,7 +110,30 @@ class AppAuthenticationTest extends TestCase
             ->assertSessionHas('error', 'Login Google belum dikonfigurasi. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di file .env.');
     }
 
-    public function test_google_registration_creates_a_verified_management_account(): void
+    public function test_google_registration_route_starts_an_explicit_registration_flow(): void
+    {
+        config([
+            'services.google.client_id' => 'test-client-id',
+            'services.google.client_secret' => 'test-client-secret',
+        ]);
+
+        $provider = Mockery::mock(GoogleProvider::class);
+        $provider->shouldReceive('with')
+            ->once()
+            ->with(['prompt' => 'select_account'])
+            ->andReturnSelf();
+        $provider->shouldReceive('redirect')
+            ->once()
+            ->andReturn(redirect('/mock-google'));
+
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturn($provider);
+
+        $this->get(route('google.register'))
+            ->assertRedirect('/mock-google')
+            ->assertSessionHas('google_auth_mode', 'register');
+    }
+
+    public function test_google_login_rejects_an_account_that_has_not_registered(): void
     {
         config([
             'services.google.client_id' => 'test-client-id',
@@ -128,6 +152,63 @@ class AppAuthenticationTest extends TestCase
         Socialite::shouldReceive('driver')->once()->with('google')->andReturn($provider);
 
         $this->get('/auth/google/callback')
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error', 'Akun Google ini belum terdaftar. Silakan daftar terlebih dahulu.');
+
+        $this->assertDatabaseMissing('users', ['email' => 'google-user@example.com']);
+        $this->assertGuest();
+    }
+
+    public function test_google_login_authenticates_an_existing_account_and_links_its_google_id(): void
+    {
+        config([
+            'services.google.client_id' => 'test-client-id',
+            'services.google.client_secret' => 'test-client-secret',
+        ]);
+
+        $existingUser = User::factory()->unverified()->create([
+            'email' => 'existing-google-user@example.com',
+        ]);
+        $googleUser = GoogleUser::fake([
+            'id' => 'google-user-existing',
+            'email' => 'existing-google-user@example.com',
+            'email_verified' => true,
+        ]);
+        $provider = Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->once()->andReturn($googleUser);
+
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturn($provider);
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect(route('dashboard'));
+
+        $existingUser->refresh();
+
+        $this->assertSame('google-user-existing', $existingUser->google_id);
+        $this->assertNotNull($existingUser->email_verified_at);
+        $this->assertAuthenticatedAs($existingUser);
+    }
+
+    public function test_google_registration_creates_a_verified_management_account_only_from_registration_flow(): void
+    {
+        config([
+            'services.google.client_id' => 'test-client-id',
+            'services.google.client_secret' => 'test-client-secret',
+        ]);
+
+        $googleUser = GoogleUser::fake([
+            'id' => 'google-user-123',
+            'name' => 'Google User',
+            'email' => 'google-user@example.com',
+            'email_verified' => true,
+        ]);
+        $provider = Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->once()->andReturn($googleUser);
+
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturn($provider);
+
+        $this->withSession(['google_auth_mode' => 'register'])
+            ->get('/auth/google/callback')
             ->assertRedirect(route('dashboard'));
 
         $user = User::where('email', 'google-user@example.com')->firstOrFail();
@@ -136,6 +217,35 @@ class AppAuthenticationTest extends TestCase
         $this->assertSame('google-user-123', $user->google_id);
         $this->assertNotNull($user->email_verified_at);
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_google_registration_does_not_log_in_an_existing_account(): void
+    {
+        config([
+            'services.google.client_id' => 'test-client-id',
+            'services.google.client_secret' => 'test-client-secret',
+        ]);
+
+        $existingUser = User::factory()->create([
+            'email' => 'existing-google-user@example.com',
+        ]);
+        $googleUser = GoogleUser::fake([
+            'id' => 'google-user-existing',
+            'email' => 'existing-google-user@example.com',
+            'email_verified' => true,
+        ]);
+        $provider = Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->once()->andReturn($googleUser);
+
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturn($provider);
+
+        $this->withSession(['google_auth_mode' => 'register'])
+            ->get('/auth/google/callback')
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error', 'Akun dengan email Google ini sudah terdaftar. Silakan login.');
+
+        $this->assertNull($existingUser->fresh()->google_id);
+        $this->assertGuest();
     }
 
     public function test_google_registration_rejects_an_unverified_google_email(): void

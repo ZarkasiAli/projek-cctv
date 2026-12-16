@@ -14,11 +14,23 @@ use Laravel\Socialite\Two\InvalidStateException;
 
 class GoogleController extends Controller
 {
-    public function redirectToGoogle(): RedirectResponse
+    public function redirectToGoogle(Request $request): RedirectResponse
+    {
+        return $this->redirectToGoogleWithMode($request, 'login');
+    }
+
+    public function redirectToGoogleRegistration(Request $request): RedirectResponse
+    {
+        return $this->redirectToGoogleWithMode($request, 'register');
+    }
+
+    private function redirectToGoogleWithMode(Request $request, string $mode): RedirectResponse
     {
         if (! $this->hasGoogleCredentials()) {
             return $this->missingCredentialsResponse();
         }
+
+        $request->session()->put('google_auth_mode', $mode);
 
         /** @var GoogleProvider $driver */
         $driver = Socialite::driver('google');
@@ -55,8 +67,17 @@ class GoogleController extends Controller
             return redirect()->route('login')->with('error', 'Google tidak memberikan identitas akun yang valid.');
         }
 
+        $authMode = $request->session()->pull('google_auth_mode', 'login');
         $user = User::query()->where('google_id', $googleId)->first()
             ?? User::query()->where('email', $email)->first();
+
+        if ($authMode === 'register' && $user !== null) {
+            return redirect()->route('login')->with('error', 'Akun dengan email Google ini sudah terdaftar. Silakan login.');
+        }
+
+        if ($authMode !== 'register' && $user === null) {
+            return redirect()->route('login')->with('error', 'Akun Google ini belum terdaftar. Silakan daftar terlebih dahulu.');
+        }
 
         if ($user !== null && $user->google_id !== null && $user->google_id !== $googleId) {
             return redirect()->route('login')->with('error', 'Email ini sudah terhubung ke akun Google lain.');
@@ -66,7 +87,7 @@ class GoogleController extends Controller
             return redirect()->route('login')->with('error', 'Akun Anda dinonaktifkan. Silakan hubungi Super Admin.');
         }
 
-        if ($user === null) {
+        if ($authMode === 'register') {
             $user = User::create([
                 'nama' => $googleUser->getName() ?: strstr($email, '@', true),
                 'email' => $email,

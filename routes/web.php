@@ -32,6 +32,7 @@ Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->nam
 
 // Rute Login Google SSO
 Route::get('/auth/google', [GoogleController::class, 'redirectToGoogle'])->name('google.login');
+Route::get('/auth/google/register', [GoogleController::class, 'redirectToGoogleRegistration'])->name('google.register');
 Route::get('/auth/google/callback', [GoogleController::class, 'handleGoogleCallback']);
 
 Route::get('/email/verify', function () {
