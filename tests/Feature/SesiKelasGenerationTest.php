@@ -9,6 +9,8 @@ use App\Models\Ruangan;
 use App\Models\Semester;
 use App\Models\SesiKelas;
 use App\Models\User;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,6 +19,16 @@ use Tests\TestCase;
 class SesiKelasGenerationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_monthly_session_generation_is_scheduled_for_the_first_day_at_0005(): void
+    {
+        $scheduledEvent = collect(app(Schedule::class)->events())
+            ->first(fn (Event $event): bool => str_contains($event->command, 'sesi:generate'));
+
+        $this->assertInstanceOf(Event::class, $scheduledEvent);
+        $this->assertSame('5 0 1 * *', $scheduledEvent->expression);
+        $this->assertSame(config('app.timezone'), $scheduledEvent->timezone);
+    }
 
     public function test_command_generates_monthly_sessions_for_matching_days_and_is_idempotent(): void
     {
@@ -52,8 +64,8 @@ class SesiKelasGenerationTest extends TestCase
 
         $this->actingAs($user)
             ->post('/generate-sesi', [
-            'bulan' => '2026-12',
-        ])
+                'bulan' => '2026-12',
+            ])
             ->assertRedirect(route('sesi.index', ['bulan' => '2026-12']))
             ->assertSessionHas('success', '4 sesi berhasil dibuat untuk Desember 2026.');
 

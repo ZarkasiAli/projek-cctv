@@ -1,11 +1,12 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
 use App\Models\Semester;
 use App\Models\SesiKelas;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -36,3 +37,8 @@ Artisan::command('sesi:generate {--month=}', function () {
 
     return Command::SUCCESS;
 })->purpose('Generate sesi kelas secara manual untuk satu bulan pada semester aktif');
+
+Schedule::command('sesi:generate')
+    ->monthlyOn(1, '00:05')
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping();
