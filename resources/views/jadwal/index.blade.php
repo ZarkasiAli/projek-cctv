@@ -31,11 +31,72 @@
             {{ session('info') }}
         </div>
     @endif
+    @if (session('import_errors'))
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            <p class="font-bold">Jadwal belum diimpor. Perbaiki masalah berikut; tidak ada data dari file yang disimpan:</p>
+            <ul class="mt-2 list-inside list-disc space-y-1">
+                @foreach (session('import_errors') as $importError)
+                    <li>{{ $importError }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+    @if ($errors->has('jadwal_file'))
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            {{ $errors->first('jadwal_file') }}
+        </div>
+    @endif
     @if ($errors->bulkDelete->any())
         <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
             {{ $errors->bulkDelete->first() }}
         </div>
     @endif
+
+    <section class="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs">
+        <div class="mb-4">
+            <h3 class="text-sm font-extrabold text-slate-900">Template Jadwal Perkuliahan</h3>
+            <p class="mt-1 text-xs text-slate-500">
+                Unduh template, isi dengan kode dari Master Data, lalu unggah. Jika ada kesalahan atau jadwal bentrok, seluruh file dibatalkan.
+            </p>
+        </div>
+
+        <div class="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+            <a
+                href="{{ route('jadwal.template', ['format' => 'xlsx']) }}"
+                class="inline-flex items-center justify-center self-start rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100"
+            >
+                Unduh Template Excel
+            </a>
+
+            @if (auth()->user()->isAdmin())
+                <form
+                    action="{{ route('jadwal.import') }}"
+                    method="POST"
+                    enctype="multipart/form-data"
+                    class="flex flex-col gap-2 sm:flex-row sm:items-end"
+                >
+                    @csrf
+                    <div>
+                        <label for="jadwal_file" class="mb-1.5 block text-xs font-bold text-slate-700">Pilih file Excel (.xlsx)</label>
+                        <input
+                            id="jadwal_file"
+                            type="file"
+                            name="jadwal_file"
+                            accept=".xlsx"
+                            required
+                            class="block w-full max-w-sm text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+                        >
+                    </div>
+                    <button
+                        type="submit"
+                        class="inline-flex shrink-0 items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                    >
+                        Impor Jadwal
+                    </button>
+                </form>
+            @endif
+        </div>
+    </section>
 
     <!-- FORM INPUT JADWAL CARD (Collapsible) -->
     <div id="formJadwalCard" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs transition-all">

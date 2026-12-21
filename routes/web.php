@@ -69,9 +69,9 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class, 'verified'])->group(f
 
     // Master Mata Kuliah
     Route::get('/mata-kuliah', [MataKuliahController::class, 'index'])->name('mata-kuliah.index');
-    Route::get('/mata-kuliah/template-jadwal/{format}', [JadwalController::class, 'downloadTemplate'])
+    Route::get('/jadwal/template/{format}', [JadwalController::class, 'downloadTemplate'])
         ->where('format', 'xlsx')
-        ->name('mata-kuliah.jadwal-template');
+        ->name('jadwal.template');
 
     // Input Jadwal Kuliah
     Route::get('/jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
@@ -100,10 +100,10 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class, 'verified'])->group(f
         Route::post('/mata-kuliah', [MataKuliahController::class, 'store'])->name('mata-kuliah.store');
         Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
         Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
-        Route::post('/mata-kuliah/import-jadwal', [JadwalController::class, 'importSpreadsheet'])
-            ->name('mata-kuliah.import-jadwal');
 
         Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
+        Route::post('/jadwal/import', [JadwalController::class, 'importSpreadsheet'])
+            ->name('jadwal.import');
         Route::put('/jadwal/{id}', [JadwalController::class, 'update'])->name('jadwal.update');
         Route::delete('/jadwal/bulk-delete-selected', [JadwalController::class, 'bulkDestroySelected'])
             ->name('jadwal.bulk-destroy-selected');

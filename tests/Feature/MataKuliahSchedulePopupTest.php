@@ -58,10 +58,8 @@ class MataKuliahSchedulePopupTest extends TestCase
             ->assertSee('Ruang Uji 1', false)
             ->assertSee('Dosen Uji', false)
             ->assertSee('TI - TI-2A', false)
-            ->assertSee('Template Jadwal Perkuliahan')
-            ->assertSee('Unduh Template Excel')
-            ->assertSee(route('mata-kuliah.jadwal-template', ['format' => 'xlsx']), false)
-            ->assertDontSee('Unduh Template CSV')
-            ->assertSee('Upload Jadwal');
+            ->assertDontSee('Template Jadwal Perkuliahan')
+            ->assertDontSee('Unduh Template Excel')
+            ->assertDontSee('Upload Jadwal');
     }
 }

@@ -12,8 +12,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
+use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -26,11 +26,50 @@ class JadwalSpreadsheetImportTest extends TestCase
     public function test_schedule_template_can_be_downloaded_as_xlsx_only(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('mata-kuliah.jadwal-template', ['format' => 'xlsx']))
+            ->get(route('jadwal.template', ['format' => 'xlsx']))
             ->assertOk()
             ->assertDownload('template_jadwal_perkuliahan.xlsx');
 
-        $this->get('/mata-kuliah/template-jadwal/csv')->assertNotFound();
+        $this->get('/jadwal/template/csv')->assertNotFound();
+    }
+
+    public function test_schedule_page_contains_template_download_and_import_controls(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('jadwal.index'))
+            ->assertOk()
+            ->assertSee('Template Jadwal Perkuliahan')
+            ->assertSee(route('jadwal.template', ['format' => 'xlsx']), false)
+            ->assertSee(route('jadwal.import'), false)
+            ->assertSee('Unduh Template Excel')
+            ->assertSee('Impor Jadwal');
+    }
+
+    public function test_management_user_can_download_template_but_cannot_import_schedules(): void
+    {
+        $managementUser = User::factory()->create(['role' => 'manajemen']);
+
+        $this->actingAs($managementUser)
+            ->get(route('jadwal.index'))
+            ->assertOk()
+            ->assertSee('Unduh Template Excel')
+            ->assertDontSee('Impor Jadwal');
+
+        $this->actingAs($managementUser)
+            ->post(route('jadwal.import'), [])
+            ->assertForbidden();
+    }
+
+    public function test_schedule_import_errors_are_displayed_on_the_schedule_page(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->withSession([
+                'import_errors' => ['Baris 5: jadwal bentrok.'],
+            ])
+            ->get(route('jadwal.index'))
+            ->assertOk()
+            ->assertSee('Jadwal belum diimpor')
+            ->assertSee('Baris 5: jadwal bentrok.');
     }
 
     public function test_schedule_template_shows_and_prefills_the_active_semester_id(): void
@@ -59,9 +98,9 @@ class JadwalSpreadsheetImportTest extends TestCase
     {
         $this->createMasterData();
 
-        $response = $this->from(route('mata-kuliah.index'))
+        $response = $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), [
+            ->post(route('jadwal.import'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
                     'jadwal.xlsx',
                     $this->xlsxWithRows([
@@ -86,9 +125,9 @@ class JadwalSpreadsheetImportTest extends TestCase
     {
         $this->createMasterData();
 
-        $this->from(route('mata-kuliah.index'))
+        $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), [
+            ->post(route('jadwal.import'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
                     'jadwal.csv',
                     $this->csvWithRows([
@@ -96,7 +135,7 @@ class JadwalSpreadsheetImportTest extends TestCase
                     ])
                 ),
             ])
-            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertRedirect(route('jadwal.index'))
             ->assertSessionHasErrors('jadwal_file');
 
         $this->assertSame(0, Jadwal::count());
@@ -113,10 +152,10 @@ class JadwalSpreadsheetImportTest extends TestCase
             ])
         );
 
-        $this->from(route('mata-kuliah.index'))
+        $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), ['jadwal_file' => $file])
-            ->assertRedirect(route('mata-kuliah.index'))
+            ->post(route('jadwal.import'), ['jadwal_file' => $file])
+            ->assertRedirect(route('jadwal.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
                     static fn (string $error): bool => str_contains($error, "Baris 6: Kode Mata Kuliah 'MK-TIDAK-ADA'")
@@ -129,9 +168,9 @@ class JadwalSpreadsheetImportTest extends TestCase
     public function test_rows_for_a_different_semester_are_rejected_atomically(): void
     {
         $this->createMasterData();
-        $this->from(route('mata-kuliah.index'))
+        $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), [
+            ->post(route('jadwal.import'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
                     'jadwal.xlsx',
                     $this->xlsxWithRows([
@@ -139,7 +178,7 @@ class JadwalSpreadsheetImportTest extends TestCase
                     ], 999)
                 ),
             ])
-            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertRedirect(route('jadwal.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
                     static fn (string $error): bool => str_contains($error, 'Baris 5: ID Semester harus sesuai semester aktif')
@@ -157,12 +196,12 @@ class JadwalSpreadsheetImportTest extends TestCase
             ['MK101', 'DSN101', 'R-101', 'Senin', '2', '3', '08:00', '09:40', 'Teknik Informatika', 'TI-2B'],
         ];
 
-        $this->from(route('mata-kuliah.index'))
+        $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), [
+            ->post(route('jadwal.import'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent('jadwal.xlsx', $this->xlsxWithRows($rows)),
             ])
-            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertRedirect(route('jadwal.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
                     static fn (string $error): bool => str_contains($error, 'Baris 6: jadwal bentrok')
@@ -195,9 +234,9 @@ class JadwalSpreadsheetImportTest extends TestCase
         $existingSchedule->setAttribute('jam_ke', 1);
         $existingSchedule->save();
 
-        $this->from(route('mata-kuliah.index'))
+        $this->from(route('jadwal.index'))
             ->actingAs(User::factory()->create())
-            ->post(route('mata-kuliah.import-jadwal'), [
+            ->post(route('jadwal.import'), [
                 'jadwal_file' => UploadedFile::fake()->createWithContent(
                     'jadwal.xlsx',
                     $this->xlsxWithRows([
@@ -205,7 +244,7 @@ class JadwalSpreadsheetImportTest extends TestCase
                     ])
                 ),
             ])
-            ->assertRedirect(route('mata-kuliah.index'))
+            ->assertRedirect(route('jadwal.index'))
             ->assertSessionHas('import_errors', function (array $errors): bool {
                 return collect($errors)->contains(
                     static fn (string $error): bool => str_contains($error, 'Baris 5: jadwal bentrok')
@@ -259,14 +298,12 @@ class JadwalSpreadsheetImportTest extends TestCase
             $rows
         );
 
-        $export = new class($rows) implements FromArray, WithHeadings, WithCustomStartCell
+        $export = new class($rows) implements FromArray, WithCustomStartCell, WithHeadings
         {
             /**
              * @param  list<list<string>>  $rows
              */
-            public function __construct(private array $rows)
-            {
-            }
+            public function __construct(private array $rows) {}
 
             public function array(): array
             {
