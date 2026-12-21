@@ -18,13 +18,17 @@ class MasterVerifikasiMenuTest extends TestCase
 
     public function test_authenticated_users_can_open_master_verifikasi_from_sidebar(): void
     {
-        $this->actingAs(User::factory()->create())
+        $managementUser = User::factory()->create(['role' => 'manajemen']);
+
+        $this->actingAs($managementUser)
             ->get(route('master-verifikasi.index'))
             ->assertOk()
-            ->assertSee('href="' . route('master-verifikasi.index') . '"', false)
+            ->assertSee('href="'.route('master-verifikasi.index').'"', false)
             ->assertSee('Master Verifikasi')
             ->assertSee('Pilihan status kehadiran')
             ->assertSee('Hadir')
-            ->assertSee('Alpha');
+            ->assertSee('Alpha')
+            ->assertDontSee('Tambah Status')
+            ->assertDontSee('Edit');
     }
 }

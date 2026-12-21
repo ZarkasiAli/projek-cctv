@@ -101,6 +101,11 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class, 'verified'])->group(f
         Route::put('/mata-kuliah/{id}', [MataKuliahController::class, 'update'])->name('mata-kuliah.update');
         Route::delete('/mata-kuliah/{id}', [MataKuliahController::class, 'destroy'])->name('mata-kuliah.destroy');
 
+        Route::post('/master-verifikasi', [MasterVerifikasiController::class, 'store'])
+            ->name('master-verifikasi.store');
+        Route::put('/master-verifikasi/{masterVerifikasi}', [MasterVerifikasiController::class, 'update'])
+            ->name('master-verifikasi.update');
+
         Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
         Route::post('/jadwal/import', [JadwalController::class, 'importSpreadsheet'])
             ->name('jadwal.import');
