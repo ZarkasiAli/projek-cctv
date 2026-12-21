@@ -6,8 +6,10 @@ use App\Models\Jadwal;
 use App\Models\Semester;
 use App\Models\SesiKelas;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SesiKelasController extends Controller
@@ -25,22 +27,61 @@ class SesiKelasController extends Controller
 
     public function index(Request $request): View
     {
-        $request->validate([
+        $validated = $request->validate([
             'bulan' => ['nullable', 'date_format:Y-m'],
+            'tanggal' => ['nullable', 'date_format:Y-m-d'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'status_verifikasi' => ['nullable', Rule::in(['all', 'belum', 'terverifikasi'])],
         ]);
 
-        $selectedMonth = $request->input('bulan', now()->format('Y-m'));
+        $selectedMonth = $validated['bulan'] ?? now()->format('Y-m');
+        $selectedDate = $validated['tanggal'] ?? '';
+        $search = trim($validated['search'] ?? '');
+        $selectedVerificationStatus = $validated['status_verifikasi'] ?? 'all';
         $monthStart = Carbon::createFromFormat('Y-m', $selectedMonth)->startOfMonth();
         $monthEnd = $monthStart->copy()->endOfMonth();
 
-        $sesiList = SesiKelas::with([
+        $sesiQuery = SesiKelas::with([
             'jadwal.ruangan',
             'jadwal.dosen',
             'jadwal.mataKuliah',
             'verifikator',
             'masterVerifikasi',
         ])
-            ->whereBetween('tanggal', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereBetween('tanggal', [$monthStart->toDateString(), $monthEnd->toDateString()]);
+
+        if ($selectedDate !== '') {
+            $sesiQuery->whereDate('tanggal', $selectedDate);
+        }
+
+        if ($search !== '') {
+            $searchTerm = "%{$search}%";
+
+            $sesiQuery->where(function (Builder $query) use ($searchTerm): void {
+                $query->whereHas('jadwal.mataKuliah', function (Builder $query) use ($searchTerm): void {
+                    $query->where('nama_mata_kuliah', 'like', $searchTerm)
+                        ->orWhere('kode_mata_kuliah', 'like', $searchTerm);
+                })->orWhereHas('jadwal.dosen', function (Builder $query) use ($searchTerm): void {
+                    $query->where('nama', 'like', $searchTerm)
+                        ->orWhere('nip', 'like', $searchTerm)
+                        ->orWhere('kode_dosen', 'like', $searchTerm);
+                })->orWhereHas('jadwal.ruangan', function (Builder $query) use ($searchTerm): void {
+                    $query->where('nama', 'like', $searchTerm)
+                        ->orWhere('kode_ruangan', 'like', $searchTerm);
+                })->orWhereHas('jadwal', function (Builder $query) use ($searchTerm): void {
+                    $query->where('prodi', 'like', $searchTerm)
+                        ->orWhere('kelas', 'like', $searchTerm);
+                })->orWhereHas('masterVerifikasi', function (Builder $query) use ($searchTerm): void {
+                    $query->where('nama', 'like', $searchTerm);
+                });
+            });
+        }
+
+        if ($selectedVerificationStatus !== 'all') {
+            $sesiQuery->where('status_verifikasi', $selectedVerificationStatus);
+        }
+
+        $sesiList = $sesiQuery
             ->orderBy('tanggal')
             ->orderBy('jadwal_id')
             ->get();
@@ -53,6 +94,9 @@ class SesiKelasController extends Controller
 
         return view('sesi.index', compact(
             'selectedMonth',
+            'selectedDate',
+            'search',
+            'selectedVerificationStatus',
             'monthStart',
             'monthLabel',
             'sesiList',

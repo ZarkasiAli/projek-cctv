@@ -34,6 +34,8 @@
     <div class="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-4">
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <form action="{{ route('sesi.index') }}" method="GET" class="flex items-end gap-3">
+                <input type="hidden" name="search" value="{{ $search }}">
+                <input type="hidden" name="status_verifikasi" value="{{ $selectedVerificationStatus }}">
                 <div>
                     <label for="sesiBulan" class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700">Pilih Bulan</label>
                     <input
@@ -119,8 +121,59 @@
                 </h3>
                 <p class="text-xs text-slate-400">Sesi ditampilkan per tanggal; riwayat sesi tetap tersimpan saat semester dinonaktifkan.</p>
             </div>
-            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{{ $totalSesi }} sesi pada bulan ini</span>
+            <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">{{ $totalSesi }} hasil ditemukan</span>
         </div>
+
+        <form action="{{ route('sesi.index') }}" method="GET" class="grid grid-cols-1 gap-3 border-y border-slate-100 py-4 sm:grid-cols-[minmax(0,1fr)_12rem_13rem_auto] sm:items-end">
+            <input type="hidden" name="bulan" value="{{ $selectedMonth }}">
+            <div>
+                <label for="sesiSearch" class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700">Cari Sesi</label>
+                <input
+                    id="sesiSearch"
+                    type="search"
+                    name="search"
+                    value="{{ $search }}"
+                    maxlength="100"
+                    placeholder="Mata kuliah, dosen, ruang, atau kelas"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+            </div>
+            <div>
+                <label for="sesiDate" class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700">Tanggal</label>
+                <input
+                    id="sesiDate"
+                    type="date"
+                    name="tanggal"
+                    value="{{ $selectedDate }}"
+                    min="{{ $monthStart->format('Y-m-d') }}"
+                    max="{{ $monthStart->copy()->endOfMonth()->format('Y-m-d') }}"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+            </div>
+            <div>
+                <label for="sesiVerificationStatus" class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-700">Status Verifikasi</label>
+                <select
+                    id="sesiVerificationStatus"
+                    name="status_verifikasi"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                >
+                    <option value="all" @selected($selectedVerificationStatus === 'all')>Semua status</option>
+                    <option value="belum" @selected($selectedVerificationStatus === 'belum')>Belum diverifikasi</option>
+                    <option value="terverifikasi" @selected($selectedVerificationStatus === 'terverifikasi')>Terverifikasi</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-blue-700">
+                    Filter
+                </button>
+                <a
+                    href="{{ route('sesi.index', ['bulan' => $selectedMonth]) }}"
+                    class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                    Reset
+                </a>
+            </div>
+        </form>
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs sm:text-sm">
@@ -217,8 +270,15 @@
                     @empty
                         <tr>
                             <td colspan="11" class="py-12 text-center text-slate-400 text-xs">
-                                <p class="text-sm font-bold text-slate-500">Belum ada sesi kelas untuk bulan {{ $monthLabel }}.</p>
-                                <p class="mt-1">Klik tombol <span class="font-bold text-blue-600">"Generate Sesi Bulan Ini"</span> untuk membuat sesi dari jadwal semester aktif.</p>
+                                @if ($selectedDate !== '' || $search !== '' || $selectedVerificationStatus !== 'all')
+                                    <p class="text-sm font-bold text-slate-500">Tidak ada sesi yang sesuai dengan filter.</p>
+                                    <a href="{{ route('sesi.index', ['bulan' => $selectedMonth]) }}" class="mt-2 inline-flex font-bold text-blue-600 hover:text-blue-700">
+                                        Reset filter
+                                    </a>
+                                @else
+                                    <p class="text-sm font-bold text-slate-500">Belum ada sesi kelas untuk bulan {{ $monthLabel }}.</p>
+                                    <p class="mt-1">Klik tombol <span class="font-bold text-blue-600">"Generate Sesi Bulan Ini"</span> untuk membuat sesi dari jadwal semester aktif.</p>
+                                @endif
                             </td>
                         </tr>
                     @endforelse
