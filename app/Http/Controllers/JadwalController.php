@@ -9,11 +9,14 @@ use App\Models\MasterDosen;
 use App\Models\MasterMataKuliah;
 use App\Models\Ruangan;
 use App\Models\Semester;
+use App\Models\SesiKelas;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Exceptions\NoTypeDetectedException;
@@ -32,39 +35,8 @@ class JadwalController extends Controller
         $activeSemester = $semesterList->firstWhere('status', 'aktif');
         $selectedSemesterId = $request->input('semester_id', $activeSemester?->id ?? 'all');
 
-        $query = Jadwal::with(['ruangan', 'dosen', 'mataKuliah']);
-
-        if ($selectedSemesterId !== 'all') {
-            $query->where('semester_id', $selectedSemesterId);
-        }
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('prodi', 'like', "%{$search}%")
-                    ->orWhere('kelas', 'like', "%{$search}%")
-                    ->orWhereHas('mataKuliah', function ($mq) use ($search) {
-                        $mq->where('nama_mata_kuliah', 'like', "%{$search}%")
-                            ->orWhere('kode_mata_kuliah', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('dosen', function ($dq) use ($search) {
-                        $dq->where('nama', 'like', "%{$search}%")
-                            ->orWhere('nip', 'like', "%{$search}%");
-                    })
-                    ->orWhereHas('ruangan', function ($rq) use ($search) {
-                        $rq->where('nama', 'like', "%{$search}%")
-                            ->orWhere('kode_ruangan', 'like', "%{$search}%");
-                    });
-            });
-        }
-
-        if ($request->filled('hari') && $request->hari !== 'all') {
-            $query->where('hari', $request->hari);
-        }
-
-        if ($request->filled('ruangan_id') && $request->ruangan_id !== 'all') {
-            $query->where('ruangan_id', $request->ruangan_id);
-        }
+        $query = $this->filteredScheduleQuery($request, (string) $selectedSemesterId)
+            ->with(['ruangan', 'dosen', 'mataKuliah']);
 
         $totalJadwal = (clone $query)->count();
 
@@ -577,5 +549,148 @@ class JadwalController extends Controller
         $jadwal->delete();
 
         return redirect()->route('jadwal.index')->with('success', 'Jadwal perkuliahan berhasil dihapus!');
+    }
+
+    public function bulkDestroySelected(Request $request): RedirectResponse
+    {
+        $validated = $this->validateBulkDeleteRequest($request, [
+            'jadwal_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'jadwal_ids.*' => ['required', 'integer', 'distinct', 'exists:jadwal,id'],
+            ...$this->scheduleFilterValidationRules($request),
+        ]);
+        if ($validated instanceof RedirectResponse) {
+            return $validated;
+        }
+
+        $filters = array_intersect_key($validated, array_flip(['search', 'hari', 'ruangan_id', 'semester_id']));
+        $semesterId = (string) ($validated['semester_id'] ?? Semester::where('status', 'aktif')->value('id') ?? 'all');
+        $query = $this->filteredScheduleQuery($request, $semesterId)
+            ->whereIn('id', $validated['jadwal_ids']);
+
+        if ((clone $query)->count() !== count($validated['jadwal_ids'])) {
+            return redirect()
+                ->route('jadwal.index', $filters)
+                ->withErrors(['jadwal_ids' => 'Pilihan jadwal sudah berubah atau tidak sesuai dengan filter aktif. Muat ulang halaman lalu pilih kembali.'], 'bulkDelete');
+        }
+
+        $deletedCount = $this->deleteScheduleMatches($query);
+
+        return redirect()
+            ->route('jadwal.index', $filters)
+            ->with('success', "{$deletedCount} jadwal dan sesi terkait berhasil dihapus.");
+    }
+
+    public function bulkDestroyFiltered(Request $request): RedirectResponse
+    {
+        $validated = $this->validateBulkDeleteRequest($request, $this->scheduleFilterValidationRules($request));
+        if ($validated instanceof RedirectResponse) {
+            return $validated;
+        }
+
+        $filters = array_intersect_key($validated, array_flip(['search', 'hari', 'ruangan_id', 'semester_id']));
+        $semesterId = (string) ($validated['semester_id'] ?? Semester::where('status', 'aktif')->value('id') ?? 'all');
+        $deletedCount = $this->deleteScheduleMatches(
+            $this->filteredScheduleQuery($request, $semesterId)
+        );
+
+        if ($deletedCount === 0) {
+            return redirect()
+                ->route('jadwal.index', $filters)
+                ->with('info', 'Tidak ada jadwal yang sesuai dengan filter untuk dihapus.');
+        }
+
+        return redirect()
+            ->route('jadwal.index', $filters)
+            ->with('success', "{$deletedCount} jadwal dan sesi terkait berhasil dihapus.");
+    }
+
+    private function scheduleFilterValidationRules(Request $request): array
+    {
+        return [
+            'search' => ['nullable', 'string', 'max:100'],
+            'hari' => ['nullable', Rule::in(['all', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'])],
+            'ruangan_id' => [
+                'nullable',
+                Rule::when($request->input('ruangan_id') === 'all', ['in:all'], ['integer', 'exists:ruangan,id']),
+            ],
+            'semester_id' => [
+                'nullable',
+                Rule::when($request->input('semester_id') === 'all', ['in:all'], ['integer', 'exists:semesters,id']),
+            ],
+        ];
+    }
+
+    private function validateBulkDeleteRequest(Request $request, array $rules): array|RedirectResponse
+    {
+        $validator = Validator::make($request->all(), $rules);
+
+        if ($validator->fails()) {
+            $filterValidator = Validator::make(
+                $request->only(['search', 'hari', 'ruangan_id', 'semester_id']),
+                $this->scheduleFilterValidationRules($request)
+            );
+            $filters = $filterValidator->passes() ? $filterValidator->validated() : [];
+
+            return redirect()
+                ->route('jadwal.index', $filters)
+                ->withErrors($validator, 'bulkDelete')
+                ->withInput();
+        }
+
+        return $validator->validated();
+    }
+
+    private function filteredScheduleQuery(Request $request, string $selectedSemesterId): Builder
+    {
+        $query = Jadwal::query();
+
+        if ($selectedSemesterId !== 'all') {
+            $query->where('semester_id', $selectedSemesterId);
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $query->where(function (Builder $query) use ($search): void {
+                $query->where('prodi', 'like', "%{$search}%")
+                    ->orWhere('kelas', 'like', "%{$search}%")
+                    ->orWhereHas('mataKuliah', function (Builder $query) use ($search): void {
+                        $query->where('nama_mata_kuliah', 'like', "%{$search}%")
+                            ->orWhere('kode_mata_kuliah', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('dosen', function (Builder $query) use ($search): void {
+                        $query->where('nama', 'like', "%{$search}%")
+                            ->orWhere('nip', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('ruangan', function (Builder $query) use ($search): void {
+                        $query->where('nama', 'like', "%{$search}%")
+                            ->orWhere('kode_ruangan', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->filled('hari') && $request->input('hari') !== 'all') {
+            $query->where('hari', $request->input('hari'));
+        }
+
+        if ($request->filled('ruangan_id') && $request->input('ruangan_id') !== 'all') {
+            $query->where('ruangan_id', $request->input('ruangan_id'));
+        }
+
+        return $query;
+    }
+
+    private function deleteScheduleMatches(Builder $query): int
+    {
+        return DB::transaction(function () use ($query): int {
+            $deletedCount = 0;
+
+            $query->select('id')->orderBy('id')->chunkById(100, function ($schedules) use (&$deletedCount): void {
+                $scheduleIds = $schedules->modelKeys();
+                SesiKelas::whereIn('jadwal_id', $scheduleIds)->delete();
+                $deletedCount += Jadwal::whereIn('id', $scheduleIds)->delete();
+            });
+
+            return $deletedCount;
+        });
     }
 }

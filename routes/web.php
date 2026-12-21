@@ -105,6 +105,10 @@ Route::middleware(['web', 'auth', EnsureActiveUser::class, 'verified'])->group(f
 
         Route::post('/jadwal', [JadwalController::class, 'store'])->name('jadwal.store');
         Route::put('/jadwal/{id}', [JadwalController::class, 'update'])->name('jadwal.update');
+        Route::delete('/jadwal/bulk-delete-selected', [JadwalController::class, 'bulkDestroySelected'])
+            ->name('jadwal.bulk-destroy-selected');
+        Route::delete('/jadwal/bulk-delete-filtered', [JadwalController::class, 'bulkDestroyFiltered'])
+            ->name('jadwal.bulk-destroy-filtered');
         Route::delete('/jadwal/{id}', [JadwalController::class, 'destroy'])->name('jadwal.destroy');
 
         Route::post('/master-semester', [SemesterController::class, 'store'])->name('semester.store');

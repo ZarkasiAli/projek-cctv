@@ -21,6 +21,22 @@
         </button>
     </div>
 
+    @if (session('success'))
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="status">
+            {{ session('success') }}
+        </div>
+    @endif
+    @if (session('info'))
+        <div class="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800" role="status">
+            {{ session('info') }}
+        </div>
+    @endif
+    @if ($errors->bulkDelete->any())
+        <div class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            {{ $errors->bulkDelete->first() }}
+        </div>
+    @endif
+
     <!-- FORM INPUT JADWAL CARD (Collapsible) -->
     <div id="formJadwalCard" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs transition-all">
         <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
@@ -254,15 +270,95 @@
                 </select>
             </form>
 
-            <div class="text-xs text-slate-500 font-medium">
-                Total: <span class="font-bold text-slate-800">{{ $totalJadwal }}</span> Jadwal
+            <div class="flex items-center gap-3">
+                <div class="text-xs text-slate-500 font-medium">
+                    Total: <span class="font-bold text-slate-800">{{ $totalJadwal }}</span> Jadwal
+                </div>
+                @if (auth()->user()->isAdmin())
+                    <button
+                        id="enterBulkDeleteMode"
+                        type="button"
+                        class="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50"
+                    >
+                        Pilih Jadwal untuk Dihapus
+                    </button>
+                @endif
             </div>
         </div>
+
+        @if (auth()->user()->isAdmin())
+            <div id="bulkDeleteToolbar" class="hidden flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p class="text-xs text-slate-600">
+                    Pilih kotak pada baris untuk menghapus jadwal tertentu. “Hapus Semua Hasil Filter” mencakup semua halaman hasil dan sesi terkait.
+                </p>
+                <div class="flex flex-col gap-2 sm:flex-row">
+                    <form
+                        id="bulkDeleteSelectedForm"
+                        action="{{ route('jadwal.bulk-destroy-selected') }}"
+                        method="POST"
+                        onsubmit="return confirm('Hapus jadwal yang dipilih beserta seluruh sesi terkait? Tindakan ini tidak dapat dibatalkan.');"
+                    >
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="search" value="{{ request('search', '') }}">
+                        <input type="hidden" name="hari" value="{{ request('hari', 'all') }}">
+                        <input type="hidden" name="ruangan_id" value="{{ request('ruangan_id', 'all') }}">
+                        <input type="hidden" name="semester_id" value="{{ $selectedSemesterId }}">
+                        <button
+                            id="bulkDeleteSelectedButton"
+                            type="submit"
+                            disabled
+                            class="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Hapus yang Dipilih (<span id="selectedScheduleCount">0</span>)
+                        </button>
+                    </form>
+
+                    <form
+                        action="{{ route('jadwal.bulk-destroy-filtered') }}"
+                        method="POST"
+                        onsubmit="return confirm('PERINGATAN: Hapus semua {{ $totalJadwal }} jadwal yang sesuai dengan filter saat ini, termasuk hasil di halaman lain dan sesi terkait? Tindakan ini tidak dapat dibatalkan.');"
+                    >
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="search" value="{{ request('search', '') }}">
+                        <input type="hidden" name="hari" value="{{ request('hari', 'all') }}">
+                        <input type="hidden" name="ruangan_id" value="{{ request('ruangan_id', 'all') }}">
+                        <input type="hidden" name="semester_id" value="{{ $selectedSemesterId }}">
+                        <button
+                            type="submit"
+                            @disabled($totalJadwal === 0)
+                            class="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Hapus Semua Hasil Filter ({{ $totalJadwal }})
+                        </button>
+                    </form>
+
+                    <button
+                        id="exitBulkDeleteMode"
+                        type="button"
+                        class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100"
+                    >
+                        Batal
+                    </button>
+                </div>
+            </div>
+        @endif
 
         <div class="overflow-x-auto">
             <table class="w-full text-left text-xs sm:text-sm">
                 <thead>
                     <tr class="border-b border-slate-200/80 text-slate-400 font-bold text-[11px] uppercase tracking-wider">
+                        @if (auth()->user()->isAdmin())
+                            <th class="jadwal-delete-mode-column hidden pb-3.5 px-2 w-10 text-center">
+                                <input
+                                    id="selectAllJadwal"
+                                    type="checkbox"
+                                    aria-label="Pilih semua jadwal pada halaman ini"
+                                    class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                >
+                            </th>
+                        @endif
                         <th class="pb-3.5 px-3 w-10 text-center">No</th>
                         <th class="pb-3.5 px-3">Hari & Jam Ke</th>
                         <th class="pb-3.5 px-3">Waktu</th>
@@ -277,6 +373,18 @@
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                     @forelse($jadwalList as $index => $item)
                         <tr class="hover:bg-slate-50/80 transition-colors">
+                            @if (auth()->user()->isAdmin())
+                                <td class="jadwal-delete-mode-column hidden py-4 px-2 text-center">
+                                    <input
+                                        type="checkbox"
+                                        name="jadwal_ids[]"
+                                        value="{{ $item->id }}"
+                                        form="bulkDeleteSelectedForm"
+                                        aria-label="Pilih jadwal {{ $item->kelas }} pada hari {{ $item->hari }}"
+                                        class="jadwal-row-checkbox h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                    >
+                                </td>
+                            @endif
                             <td class="py-4 px-3 text-center text-slate-400 font-medium text-xs">
                                 {{ $jadwalList->firstItem() + $index }}
                             </td>
@@ -310,35 +418,22 @@
                                 {{ $item->semester->nama ?? '-' }}
                             </td>
                             <td class="py-4 px-4 text-center">
-                                <div class="inline-flex items-center gap-1.5">
-                                    <button 
-                                        type="button" 
-                                        onclick="openEditJadwalModal({{ json_encode($item) }})" 
-                                        class="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                                        title="Edit Jadwal"
-                                    >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                            <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path>
-                                            <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                                        </svg>
-                                    </button>
-
-                                    <form action="{{ route('jadwal.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus jadwal ini? Sesi kelas terkait juga akan dihapus.');" class="inline">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Hapus Jadwal">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                                <polyline points="3 6 5 6 21 6"></polyline>
-                                                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
-                                            </svg>
-                                        </button>
-                                    </form>
-                                </div>
+                                <button
+                                    type="button"
+                                    onclick="openEditJadwalModal({{ json_encode($item) }})"
+                                    class="p-2 rounded-xl text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                                    title="Edit Jadwal"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path>
+                                        <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                                    </svg>
+                                </button>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="py-10 text-center text-slate-400 text-xs">
+                            <td colspan="{{ auth()->user()->isAdmin() ? 10 : 9 }}" class="py-10 text-center text-slate-400 text-xs">
                                 Tidak ada jadwal kuliah yang sesuai dengan filter.
                             </td>
                         </tr>
@@ -457,6 +552,72 @@
 
 @push('scripts')
 <script>
+    const selectAllJadwal = document.getElementById('selectAllJadwal');
+    const jadwalRowCheckboxes = Array.from(document.querySelectorAll('.jadwal-row-checkbox'));
+    const bulkDeleteSelectedButton = document.getElementById('bulkDeleteSelectedButton');
+    const selectedScheduleCount = document.getElementById('selectedScheduleCount');
+    const enterBulkDeleteModeButton = document.getElementById('enterBulkDeleteMode');
+    const exitBulkDeleteModeButton = document.getElementById('exitBulkDeleteMode');
+    const bulkDeleteToolbar = document.getElementById('bulkDeleteToolbar');
+    const deleteModeColumns = document.querySelectorAll('.jadwal-delete-mode-column');
+
+    function setBulkDeleteMode(isActive) {
+        deleteModeColumns.forEach((column) => {
+            column.classList.toggle('hidden', !isActive);
+        });
+        if (bulkDeleteToolbar) {
+            bulkDeleteToolbar.classList.toggle('hidden', !isActive);
+            bulkDeleteToolbar.classList.toggle('flex', isActive);
+        }
+        if (enterBulkDeleteModeButton) {
+            enterBulkDeleteModeButton.classList.toggle('hidden', isActive);
+        }
+
+        if (!isActive) {
+            jadwalRowCheckboxes.forEach((checkbox) => {
+                checkbox.checked = false;
+            });
+            if (selectAllJadwal) {
+                selectAllJadwal.checked = false;
+                selectAllJadwal.indeterminate = false;
+            }
+            updateSelectedScheduleCount();
+        }
+    }
+
+    function updateSelectedScheduleCount() {
+        const selectedCount = jadwalRowCheckboxes.filter((checkbox) => checkbox.checked).length;
+
+        if (selectedScheduleCount) {
+            selectedScheduleCount.textContent = selectedCount;
+        }
+        if (bulkDeleteSelectedButton) {
+            bulkDeleteSelectedButton.disabled = selectedCount === 0;
+        }
+        if (selectAllJadwal) {
+            selectAllJadwal.checked = selectedCount > 0 && selectedCount === jadwalRowCheckboxes.length;
+            selectAllJadwal.indeterminate = selectedCount > 0 && selectedCount < jadwalRowCheckboxes.length;
+        }
+    }
+
+    if (selectAllJadwal) {
+        enterBulkDeleteModeButton.addEventListener('click', function () {
+            setBulkDeleteMode(true);
+        });
+        exitBulkDeleteModeButton.addEventListener('click', function () {
+            setBulkDeleteMode(false);
+        });
+        selectAllJadwal.addEventListener('change', function () {
+            jadwalRowCheckboxes.forEach((checkbox) => {
+                checkbox.checked = selectAllJadwal.checked;
+            });
+            updateSelectedScheduleCount();
+        });
+        jadwalRowCheckboxes.forEach((checkbox) => {
+            checkbox.addEventListener('change', updateSelectedScheduleCount);
+        });
+    }
+
     function toggleFormCard() {
         const card = document.getElementById('formJadwalCard');
         const btnText = document.getElementById('btnToggleText');
