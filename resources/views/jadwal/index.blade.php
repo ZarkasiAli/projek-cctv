@@ -339,9 +339,17 @@
                     <button
                         id="enterBulkDeleteMode"
                         type="button"
-                        class="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50"
+                        aria-label="Masuk ke mode hapus jadwal"
+                        title="Hapus jadwal"
+                        class="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-50"
                     >
-                        Pilih Jadwal untuk Dihapus
+                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 6h18"></path>
+                            <path d="M8 6V4h8v2"></path>
+                            <path d="m19 6-1 14H6L5 6"></path>
+                            <path d="M10 11v5m4-5v5"></path>
+                        </svg>
+                        <span>Hapus</span>
                     </button>
                 @endif
             </div>

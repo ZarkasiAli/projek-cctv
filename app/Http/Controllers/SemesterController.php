@@ -44,7 +44,10 @@ class SemesterController extends Controller
         if ($activeSemester) {
             return back()
                 ->withInput()
-                ->with('active_semester_warning', $activeSemester);
+                ->with('active_semester_warning', [
+                    'id' => $activeSemester->id,
+                    'nama' => $activeSemester->nama,
+                ]);
         }
 
         return redirect()
@@ -85,7 +88,10 @@ class SemesterController extends Controller
         });
 
         if ($activeSemester) {
-            return back()->with('active_semester_warning', $activeSemester);
+            return back()->with('active_semester_warning', [
+                'id' => $activeSemester->id,
+                'nama' => $activeSemester->nama,
+            ]);
         }
 
         return redirect()

@@ -16,11 +16,10 @@
     @endif
 
     @if (session('active_semester_warning'))
-        @php($activeSemesterWarning = session('active_semester_warning'))
         <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
-            <p class="font-bold">Semester {{ $activeSemesterWarning->nama }} masih aktif.</p>
+            <p class="font-bold">Semester {{ session('active_semester_warning.nama') }} masih aktif.</p>
             <p class="mt-1">Nonaktifkan semester tersebut terlebih dahulu sebelum membuat atau mengaktifkan semester lain.</p>
-            <form action="{{ route('semester.deactivate', $activeSemesterWarning) }}" method="POST" class="mt-3">
+            <form action="{{ route('semester.deactivate', session('active_semester_warning.id')) }}" method="POST" class="mt-3">
                 @csrf
                 @method('PATCH')
                 <button type="submit" class="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">
@@ -63,6 +62,11 @@
     <section class="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs">
         <div class="border-b border-slate-100 px-5 py-4 sm:px-6">
             <h3 class="text-sm font-extrabold text-slate-900">Daftar Semester</h3>
+            @if ($activeSemester)
+                <p class="mt-1 text-xs text-slate-500">
+                    Satu semester aktif pada satu waktu. Nonaktifkan {{ $activeSemester->nama }} sebelum mengaktifkan semester lain.
+                </p>
+            @endif
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
@@ -99,7 +103,13 @@
                                     <form action="{{ route('semester.activate', $semester) }}" method="POST" class="inline">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50">
+                                        <button
+                                            id="activate-semester-{{ $semester->id }}"
+                                            type="submit"
+                                            @disabled($activeSemester)
+                                            @if ($activeSemester) title="Nonaktifkan semester aktif terlebih dahulu" @endif
+                                            class="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
                                             Aktifkan
                                         </button>
                                     </form>
